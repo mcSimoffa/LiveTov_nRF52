@@ -72,7 +72,9 @@
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/components/ble/common/ble_conn_state.c" />
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/components/ble/common/ble_srv_common.c" />
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/components/ble/nrf_ble_gatt/nrf_ble_gatt.c" />
-      <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/components/ble/nrf_ble_qwr/nrf_ble_qwr.c" />
+      <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/components/ble/nrf_ble_qwr/nrf_ble_qwr.c">
+        <configuration Name="Debug" build_exclude_from_build="Yes" />
+      </file>
     </folder>
     <folder Name="nRF_Drivers">
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/integration/nrfx/legacy/nrf_drv_clock.c" />

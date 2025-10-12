@@ -20,7 +20,6 @@
 #include "app_timer.h"
 #include "app_button.h"
 #include "nrf_ble_gatt.h"
-#include "nrf_ble_qwr.h"
 #include "nrf_pwr_mgmt.h"
 
 #include "nrf_log_ctrl.h"
@@ -44,13 +43,13 @@ NRF_LOG_MODULE_REGISTER();
 #define APP_BLE_OBSERVER_PRIO           3                                       /**< Application's BLE observer priority. You shouldn't need to modify this value. */
 #define APP_BLE_CONN_CFG_TAG            1                                       /**< A tag identifying the SoftDevice BLE configuration. */
 
-#define APP_ADV_INTERVAL                64                                      /**< The advertising interval (in units of 0.625 ms; this value corresponds to 40 ms). */
+#define APP_ADV_INTERVAL                2000                                      /**< The advertising interval (in units of 0.625 ms; this value corresponds to 40 ms). */
 #define APP_ADV_DURATION                BLE_GAP_ADV_TIMEOUT_GENERAL_UNLIMITED   /**< The advertising time-out (in units of seconds). When set to 0, we will never time out. */
 
 
-#define MIN_CONN_INTERVAL               MSEC_TO_UNITS(15, UNIT_1_25_MS)        /**< Minimum acceptable connection interval */
-#define MAX_CONN_INTERVAL               MSEC_TO_UNITS(20, UNIT_1_25_MS)        /**< Maximum acceptable connection interval */
-#define SLAVE_LATENCY                   0                                       /**< Slave latency. */
+#define MIN_CONN_INTERVAL               MSEC_TO_UNITS(40, UNIT_1_25_MS)        /**< Minimum acceptable connection interval */
+#define MAX_CONN_INTERVAL               MSEC_TO_UNITS(500, UNIT_1_25_MS)        /**< Maximum acceptable connection interval */
+#define SLAVE_LATENCY                   1                                       /**< Slave latency. */
 #define CONN_SUP_TIMEOUT                MSEC_TO_UNITS(4000, UNIT_10_MS)         /**< Connection supervisory time-out (4 seconds). */
 
 #define FIRST_CONN_PARAMS_UPDATE_DELAY  APP_TIMER_TICKS(20000)                  /**< Time from initiating event (connect or start of notification) to first time sd_ble_gap_conn_param_update is called (15 seconds). */
@@ -60,9 +59,7 @@ NRF_LOG_MODULE_REGISTER();
 #define BUTTON_DETECTION_DELAY          APP_TIMER_TICKS(50)                     /**< Delay from a GPIOTE event until a button is reported as pushed (in number of timer ticks). */
 
 #define DEAD_BEEF                       0xDEADBEEF                              /**< Value used as error code on stack dump, can be used to identify stack location on stack unwind. */
-#define RTD_HANDLER_PRIO                4
-#define FINDME_LED_MS                   200
-#define DPS_RB_SIZE                     2048
+
 #define DISCONNECT_LED_INDICATION_MS    1000
 
 
@@ -80,7 +77,7 @@ BLE_FCS_DEF(m_fcs, BLE_FCS_SERVICE_UUID_BASE, BLE_FCS_SERVICE_UUID, fcs_config, 
 
 
 NRF_BLE_GATT_DEF(m_gatt);                                                       /**< GATT module instance. */
-NRF_BLE_QWR_DEF(m_qwr);                                                         /**< Context for the Queued Write module.*/
+
 #define LED_ARRAY {{BLUE_LED, true}, {GREEN_LED, true}}
 LEDS_DEF(ob_leds, LED_ARRAY, 2, CHARGE_PUMP, 1);
 APP_TIMER_DEF(led_timer);
@@ -225,18 +222,16 @@ static void advertising_init(void)
   ble_advdata_t advdata;
   ble_advdata_t srdata;
 
-  ble_uuid_t adv_uuids[] = {{BLE_FCS_SERVICE_UUID, BLE_UUID_TYPE_VENDOR_BEGIN}};
-
   // Build and set advertising data.
   memset(&advdata, 0, sizeof(advdata));
 
   advdata.name_type          = BLE_ADVDATA_FULL_NAME;
-  advdata.include_appearance = true;
+  advdata.include_appearance = false;
   advdata.flags              = BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE;
 
   memset(&srdata, 0, sizeof(srdata));
-  srdata.uuids_complete.uuid_cnt = sizeof(adv_uuids) / sizeof(adv_uuids[0]);
-  srdata.uuids_complete.p_uuids  = adv_uuids;
+  srdata.uuids_complete.uuid_cnt = 0;
+  srdata.uuids_complete.p_uuids  = NULL;
 
   err_code = ble_advdata_encode(&advdata, m_adv_data.adv_data.p_data, &m_adv_data.adv_data.len);
   APP_ERROR_CHECK(err_code);
@@ -317,13 +312,13 @@ BLE_FCS_HANDLER_REGISTER(0, app_fcs_evt_handler);
  */
 static void services_init(void)
 {
-  ret_code_t         err_code;
+  //ret_code_t         err_code;
 
-  // Initialize Queued Write Module.
-  nrf_ble_qwr_init_t qwr_init = {0};
-  qwr_init.error_handler = nrf_qwr_error_handler;
-  err_code = nrf_ble_qwr_init(&m_qwr, &qwr_init);
-  APP_ERROR_CHECK(err_code);
+  //// Initialize Queued Write Module.
+  //nrf_ble_qwr_init_t qwr_init = {0};
+  //qwr_init.error_handler = nrf_qwr_error_handler;
+  //err_code = nrf_ble_qwr_init(&m_qwr, &qwr_init);
+  //APP_ERROR_CHECK(err_code);
 
   ble_fcs_init(&m_fcs);
 }
@@ -460,20 +455,17 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
   {
     case BLE_GAP_EVT_CONNECTED:
       NRF_LOG_INFO("Connected");
-      hf_clock_ctrl(true);
       is_adv_in_process = false;
       led_off(&ob_leds, BLUE_LED);
       m_conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
-      err_code = nrf_ble_qwr_conn_handle_assign(&m_qwr, m_conn_handle);
-      APP_ERROR_CHECK(err_code);
-      //DPS_On();
       break;
 
     case BLE_GAP_EVT_DISCONNECTED:
       NRF_LOG_INFO("Disconnected");
       hf_clock_ctrl(false);
       m_conn_handle = BLE_CONN_HANDLE_INVALID;
-      //DPS_Off();
+      advertising_start();
+
       led_on(&ob_leds, BLUE_LED);
       led_on(&ob_leds, GREEN_LED);
       ret_code_t err_code = app_timer_start(led_timer, APP_TIMER_TICKS(DISCONNECT_LED_INDICATION_MS), (void*)&both_led_off);

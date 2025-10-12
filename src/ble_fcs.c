@@ -116,7 +116,7 @@ static void on_disconnected(ble_fcs_t *p_ble_fcs, ble_evt_t const *ble_evt)
 static void write_reply(uint16_t conn_handle, const ble_gatts_evt_write_t *write_evt)
 {
   ASSERT(write_evt);
-  ble_gatts_rw_authorize_reply_params_t auth_reply =
+  const ble_gatts_rw_authorize_reply_params_t auth_reply =
   {
     .type = BLE_GATTS_AUTHORIZE_TYPE_WRITE,
     .params =
@@ -142,9 +142,8 @@ static void write_reply(uint16_t conn_handle, const ble_gatts_evt_write_t *write
 static void on_authorize_request(ble_fcs_t *p_ble_fcs, ble_evt_t const *ble_evt)
 {
   ble_fcs_evt_t event = {};
-  p_ble_fcs->pending_authorize_request_type = ble_evt->evt.gatts_evt.params.authorize_request.type;
 
-  if (p_ble_fcs->pending_authorize_request_type == BLE_GATTS_AUTHORIZE_TYPE_READ)
+  if (ble_evt->evt.gatts_evt.params.authorize_request.type == BLE_GATTS_AUTHORIZE_TYPE_READ)
   {
     const ble_gatts_evt_read_t *p_read_evt = &ble_evt->evt.gatts_evt.params.authorize_request.request.read;
     handle_to_idx_result_t channel_cccd_pair = handle_to_char_idx(p_ble_fcs, p_read_evt->handle);
@@ -159,7 +158,7 @@ static void on_authorize_request(ble_fcs_t *p_ble_fcs, ble_evt_t const *ble_evt)
       NRF_LOG_WARNING("GATT Read Request did not match to any known handle");
     }
   }
-  else if (p_ble_fcs->pending_authorize_request_type == BLE_GATTS_AUTHORIZE_TYPE_WRITE)
+  else if (ble_evt->evt.gatts_evt.params.authorize_request.type == BLE_GATTS_AUTHORIZE_TYPE_WRITE)
   {
     const ble_gatts_evt_write_t *p_write_evt = &ble_evt->evt.gatts_evt.params.authorize_request.request.write;
     handle_to_idx_result_t channel_cccd_pair = handle_to_char_idx(p_ble_fcs, p_write_evt->handle);
@@ -267,7 +266,8 @@ void ble_fcs_init(ble_fcs_t *p_ble_fcs)
       .init_len = p_ble_fcs->char_config[i].size_min,
       .max_len = p_ble_fcs->char_config[i].size_max,
       .is_var_len = p_ble_fcs->char_config[i].size_max != p_ble_fcs->char_config[i].size_min,
-      .char_props.write = (p_ble_fcs->char_config[i].permittion & WRITE_PERMITTION)? 1:0,
+      .char_props.write         = (p_ble_fcs->char_config[i].permittion & WRITE_PERMITTION)? 1:0,
+      //.char_props.write_wo_resp = (p_ble_fcs->char_config[i].permittion & WRITE_PERMITTION)? 1:0,
       .char_props.read = (p_ble_fcs->char_config[i].permittion  & READ_PERMITTION)? 1:0,
       .char_props.notify = (p_ble_fcs->char_config[i].permittion & NOTIFY_PERMITTION)? 1:0,
       .write_access = p_ble_fcs->char_config[i].write_access,
@@ -288,7 +288,7 @@ void ble_fcs_init(ble_fcs_t *p_ble_fcs)
 // ----------------------------------------------------------------------------
 void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
 {
-  NRF_LOG_DEBUG("evt_id=%d", p_ble_evt->header.evt_id);
+  NRF_LOG_INFO("evt_id=%d", p_ble_evt->header.evt_id);
   if ((p_context == NULL) || (p_ble_evt == NULL))
   {
     return;
@@ -329,6 +329,10 @@ void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
       NRF_LOG_DEBUG("BLE_GATTS_EVT_HVN_TX_COMPLETE");
       p_ble_fcs->hvx_busy = false;
       on_tx_complete(p_ble_fcs);
+      break;
+
+    case BLE_EVT_USER_MEM_REQUEST:
+      sd_ble_user_mem_reply(p_ble_fcs->conn_handle, NULL);
       break;
 
     default:

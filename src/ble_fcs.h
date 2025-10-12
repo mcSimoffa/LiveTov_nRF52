@@ -101,7 +101,6 @@ typedef struct
   nrf_mtx_t             write_protect_mtx;
   bool                  hvx_busy;
   bool                  started;
-  uint8_t               pending_authorize_request_type;
 } ble_fcs_t;
 
 
