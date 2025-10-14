@@ -546,9 +546,6 @@ SECTIONS
   __tdata_size__ = SIZEOF(.tdata);
   __tdata_load_end__ = __tdata_load_start__ + SIZEOF(.tdata);
 
-  __FLASH1_segment_used_end__ = ALIGN(__data_load_start__ + SIZEOF(.data) , 4) + SIZEOF(.tdata);
-  __FLASH1_segment_used_size__ = __FLASH1_segment_used_end__ - __FLASH1_segment_start__;
-
   . = ASSERT(__tdata_load_start__ == __tdata_load_end__ || (__tdata_load_end__ - __FLASH1_segment_start__) <=  __FLASH1_segment_size__ , "error: .tdata is too large to fit in FLASH1 memory segment");
 
   .tdata_run ALIGN(__data_run_end__ , 4) (NOLOAD) :
@@ -647,6 +644,25 @@ SECTIONS
   . = ASSERT(__stack_process_start__ == __stack_process_end__ || (__stack_process_end__ - __RAM1_segment_start__) <= __RAM1_segment_size__ , "error: .stack_process is too large to fit in RAM1 memory segment");
 
   . = ASSERT(__stack_process_size__ <= __STACKSIZE_PROCESS__ , "error: .stack_process is larger than specified size");
+
+  __fds_reserved_load_start__ = 0x0+0x30000-0x3000;
+  .fds_reserved 0x0+0x30000-0x3000 (NOLOAD) : AT(0x0+0x30000-0x3000)
+  {
+    __fds_reserved_start__ = .;
+    KEEP(*(.fds_reserved .fds_reserved.*))
+    . = ALIGN(MAX(__fds_reserved_start__ + 0x3000 , .), 4096);
+  }
+  __fds_reserved_end__ = __fds_reserved_start__ + SIZEOF(.fds_reserved);
+  __fds_reserved_size__ = SIZEOF(.fds_reserved);
+  __fds_reserved_load_end__ = __fds_reserved_end__;
+
+  __FLASH1_segment_used_end__ = 0x0+0x30000-0x3000 + SIZEOF(.fds_reserved);
+  __FLASH1_segment_used_size__ = __FLASH1_segment_used_end__ - __FLASH1_segment_start__;
+
+  . = ASSERT(__fds_reserved_start__ == __fds_reserved_end__ || (__fds_reserved_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .fds_reserved is too large to fit in FLASH1 memory segment");
+  . = ASSERT(__tdata_load_end__ <= __fds_reserved_start__ , "error: section .tdata overlaps absolute placed section .fds_reserved");
+
+  . = ASSERT(__fds_reserved_size__ <= 0x3000 , "error: .fds_reserved is larger than specified size");
 
 }
 

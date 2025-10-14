@@ -25,9 +25,12 @@
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
 
+#include "peer_manager.h"
+#include "peer_manager_handler.h"
+
 #include "ble_fcs.h"
 #include "fcs_config.h"
-#include "led.h"
+//#include "led.h"
 #include "SYS_alive.h"
 
 #define NRF_LOG_MODULE_NAME main
@@ -43,7 +46,7 @@ NRF_LOG_MODULE_REGISTER();
 #define APP_BLE_OBSERVER_PRIO           3                                       /**< Application's BLE observer priority. You shouldn't need to modify this value. */
 #define APP_BLE_CONN_CFG_TAG            1                                       /**< A tag identifying the SoftDevice BLE configuration. */
 
-#define APP_ADV_INTERVAL                2000                                      /**< The advertising interval (in units of 0.625 ms; this value corresponds to 40 ms). */
+#define APP_ADV_INTERVAL                3000                                      /**< The advertising interval (in units of 0.625 ms; this value corresponds to 40 ms). */
 #define APP_ADV_DURATION                BLE_GAP_ADV_TIMEOUT_GENERAL_UNLIMITED   /**< The advertising time-out (in units of seconds). When set to 0, we will never time out. */
 
 
@@ -55,6 +58,16 @@ NRF_LOG_MODULE_REGISTER();
 #define FIRST_CONN_PARAMS_UPDATE_DELAY  APP_TIMER_TICKS(20000)                  /**< Time from initiating event (connect or start of notification) to first time sd_ble_gap_conn_param_update is called (15 seconds). */
 #define NEXT_CONN_PARAMS_UPDATE_DELAY   APP_TIMER_TICKS(5000)                   /**< Time between each call to sd_ble_gap_conn_param_update after the first call (5 seconds). */
 #define MAX_CONN_PARAMS_UPDATE_COUNT    3                                       /**< Number of attempts before giving up the connection parameter negotiation. */
+
+#define SEC_PARAM_BOND                  1                                       /**< Perform bonding. */
+#define SEC_PARAM_MITM                  1                                       /**< Man In The Middle protection not required. */
+#define SEC_PARAM_LESC                  0                                       /**< LE Secure Connections not enabled. */
+#define SEC_PARAM_KEYPRESS              0                                       /**< Keypress notifications not enabled. */
+#define SEC_PARAM_IO_CAPABILITIES       BLE_GAP_IO_CAPS_DISPLAY_ONLY            /**< No I/O capabilities. */
+#define SEC_PARAM_OOB                   0                                       /**< Out Of Band data not available. */
+#define SEC_PARAM_MIN_KEY_SIZE          7                                       /**< Minimum encryption key size. */
+#define SEC_PARAM_MAX_KEY_SIZE          16                                      /**< Maximum encryption key size. */
+
 
 #define BUTTON_DETECTION_DELAY          APP_TIMER_TICKS(50)                     /**< Delay from a GPIOTE event until a button is reported as pushed (in number of timer ticks). */
 
@@ -74,18 +87,20 @@ typedef enum
   --------------------------------------------------------------------------- */
 BLE_FCS_CHAR_CONFIG(fcs_config);
 BLE_FCS_DEF(m_fcs, BLE_FCS_SERVICE_UUID_BASE, BLE_FCS_SERVICE_UUID, fcs_config, ARRAY_SIZE(fcs_config));
-
+BLE_DB_DISCOVERY_DEF(m_ble_db_discovery);
 
 NRF_BLE_GATT_DEF(m_gatt);                                                       /**< GATT module instance. */
 
 #define LED_ARRAY {{BLUE_LED, true}, {GREEN_LED, true}}
-LEDS_DEF(ob_leds, LED_ARRAY, 2, CHARGE_PUMP, 1);
+//LEDS_DEF(ob_leds, LED_ARRAY, 2, CHARGE_PUMP, 1);
 APP_TIMER_DEF(led_timer);
 static uint16_t m_conn_handle = BLE_CONN_HANDLE_INVALID;                        /**< Handle of the current connection. */
 static uint8_t m_adv_handle = BLE_GAP_ADV_SET_HANDLE_NOT_SET;                   /**< Advertising handle used to identify an advertising set. */
 static uint8_t m_enc_advdata[BLE_GAP_ADV_SET_DATA_SIZE_MAX];                    /**< Buffer for storing an encoded advertising set. */
 static uint8_t m_enc_scan_response_data[BLE_GAP_ADV_SET_DATA_SIZE_MAX];         /**< Buffer for storing an encoded scan data. */
 static bool is_adv_in_process;
+static pm_peer_id_t m_peer_to_be_deleted = PM_PEER_ID_INVALID;
+
 
 /*! \brief Struct that contains pointers to the encoded advertising data. */
 static ble_gap_adv_data_t m_adv_data =
@@ -130,6 +145,71 @@ static void led_timer_handler(void * p_context)
   typedef void (*handler_t)(void);
   handler_t handler = (handler_t)p_context;
   handler();
+}
+
+
+/**@brief Clear bond information from persistent storage.
+ */
+static void delete_bonds(void)
+{
+    ret_code_t err_code;
+    NRF_LOG_INFO("Erase bonds!");
+    err_code = pm_peers_delete();
+    APP_ERROR_CHECK(err_code);
+}
+
+
+
+/*! \brief Function for starting advertising.
+ */
+static void advertising_start(bool erase_bonds)
+{
+#ifndef DISABLE_SD
+  if (erase_bonds == true)
+  {
+      delete_bonds();
+      // Advertising is started by PM_EVT_PEERS_DELETE_SUCCEEDED event.
+  }
+  else
+  {
+    ret_code_t err_code = sd_ble_gap_adv_start(m_adv_handle, APP_BLE_CONN_CFG_TAG);
+    APP_ERROR_CHECK(err_code);
+    NRF_LOG_INFO("Advertising started");
+  }
+#endif
+}
+
+
+/**@brief Function for handling Peer Manager events.
+ *
+ * @param[in] p_evt  Peer Manager event.
+ */
+static void pm_evt_handler(pm_evt_t const * p_evt)
+{
+    pm_handler_on_pm_evt(p_evt);
+    pm_handler_disconnect_on_sec_failure(p_evt);
+    pm_handler_flash_clean(p_evt);
+
+    NRF_LOG_INFO("PM event %d", p_evt->evt_id);
+    switch (p_evt->evt_id)
+    {
+      case PM_EVT_CONN_SEC_FAILED:
+      {
+        ret_code_t err_code = pm_peer_id_get(m_conn_handle, &m_peer_to_be_deleted);
+        APP_ERROR_CHECK(err_code);
+        NRF_LOG_INFO("PM secure connection failed. Peer %d will deleted", m_peer_to_be_deleted);
+        m_conn_handle = BLE_CONN_HANDLE_INVALID;
+        break;
+      }
+
+      case PM_EVT_PEER_DELETE_SUCCEEDED:  //FALLTHROUGH
+      case PM_EVT_PEERS_DELETE_SUCCEEDED:
+        advertising_start(false);
+        break;
+
+      default:
+        break;
+    }
 }
 
 
@@ -222,12 +302,22 @@ static void advertising_init(void)
   ble_advdata_t advdata;
   ble_advdata_t srdata;
 
+  #define APP_COMPANY_IDENTIFIER          0x0059        ///< Nordic Semiconductor Indentifier
+  static uint8_t  manufDataPayload = 1;
+  static ble_advdata_manuf_data_t manuf_specific_data =
+  {
+    .company_identifier = APP_COMPANY_IDENTIFIER,
+    .data.p_data = &manufDataPayload,
+    .data.size = sizeof(uint8_t),
+  };
+
   // Build and set advertising data.
   memset(&advdata, 0, sizeof(advdata));
 
   advdata.name_type          = BLE_ADVDATA_FULL_NAME;
   advdata.include_appearance = false;
   advdata.flags              = BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE;
+  advdata.p_manuf_specific_data = &manuf_specific_data;
 
   memset(&srdata, 0, sizeof(srdata));
   srdata.uuids_complete.uuid_cnt = 0;
@@ -271,7 +361,7 @@ static void nrf_qwr_error_handler(uint32_t nrf_error)
 
 static void findme_led_off()
 {
-  led_off(&ob_leds, BLUE_LED);
+  //led_off(&ob_leds, BLUE_LED);
 }
 
 // ----------------------------------------------------------------------------
@@ -382,23 +472,6 @@ static void conn_params_init(void)
 
 /*! \brief Function for starting advertising.
  */
-static void advertising_start(void)
-{
-#ifndef DISABLE_SD
-  ret_code_t           err_code;
-  if (m_conn_handle == BLE_CONN_HANDLE_INVALID)
-  {
-    err_code = sd_ble_gap_adv_start(m_adv_handle, APP_BLE_CONN_CFG_TAG);
-    APP_ERROR_CHECK(err_code);
-    is_adv_in_process = true;
-    led_on(&ob_leds, BLUE_LED);
-    NRF_LOG_INFO("Advertising started");
-  }
-#endif
-}
-
-/*! \brief Function for starting advertising.
- */
 static void advertising_stop(void)
 {
 #ifndef DISABLE_SD
@@ -410,34 +483,8 @@ static void advertising_stop(void)
     APP_ERROR_CHECK(err_code);
     is_adv_in_process = false;
     NRF_LOG_INFO("Advertising stopped");
-    led_off(&ob_leds, BLUE_LED);
   }
 #endif
-}
-
-
-/*! \brief Function for controlling High Frequency clock oscillator.
- * \details It needs for more precise working DPS sampler
- *
- * \param[in]   en   true - enable request, false - disable request.
- */
-static void hf_clock_ctrl(bool en)
-{
-  if (en)
-  {
-    sd_clock_hfclk_request();
-  }
-  else
-  {
-    sd_clock_hfclk_release();
-  }
-}
-
-// ----------------------------------------------------------------------------
-static void both_led_off()
-{
-  led_off(&ob_leds, BLUE_LED);
-  led_off(&ob_leds, GREEN_LED);
 }
 
 
@@ -456,30 +503,29 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
     case BLE_GAP_EVT_CONNECTED:
       NRF_LOG_INFO("Connected");
       is_adv_in_process = false;
-      led_off(&ob_leds, BLUE_LED);
       m_conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
+      err_code = pm_conn_secure(p_ble_evt->evt.gap_evt.conn_handle, false);
+      if (err_code != NRF_ERROR_BUSY)
+      {
+          APP_ERROR_CHECK(err_code);
+      }
       break;
 
     case BLE_GAP_EVT_DISCONNECTED:
       NRF_LOG_INFO("Disconnected");
-      hf_clock_ctrl(false);
       m_conn_handle = BLE_CONN_HANDLE_INVALID;
-      advertising_start();
-
-      led_on(&ob_leds, BLUE_LED);
-      led_on(&ob_leds, GREEN_LED);
-      ret_code_t err_code = app_timer_start(led_timer, APP_TIMER_TICKS(DISCONNECT_LED_INDICATION_MS), (void*)&both_led_off);
-      APP_ERROR_CHECK(err_code);
+      if (m_peer_to_be_deleted != PM_PEER_ID_INVALID)
+      {
+          err_code = pm_peer_delete(m_peer_to_be_deleted);
+          APP_ERROR_CHECK(err_code);
+          NRF_LOG_INFO("Collector's bond deleted");
+          m_peer_to_be_deleted = PM_PEER_ID_INVALID;
+      }
+      else
+      {
+        advertising_start(false);
+      }
       break;
-
-    case BLE_GAP_EVT_SEC_PARAMS_REQUEST:
-        // Pairing not supported
-        err_code = sd_ble_gap_sec_params_reply(m_conn_handle,
-                                               BLE_GAP_SEC_STATUS_PAIRING_NOT_SUPP,
-                                               NULL,
-                                               NULL);
-        APP_ERROR_CHECK(err_code);
-        break;
 
     case BLE_GAP_EVT_PHY_UPDATE_REQUEST:
     {
@@ -497,6 +543,27 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
         // No system attributes have been stored.
         err_code = sd_ble_gatts_sys_attr_set(m_conn_handle, NULL, 0, 0);
         APP_ERROR_CHECK(err_code);
+        break;
+
+    case BLE_GAP_EVT_SEC_PARAMS_REQUEST:
+        NRF_LOG_DEBUG("BLE_GAP_EVT_SEC_PARAMS_REQUEST");
+        break;
+
+    case BLE_GAP_EVT_AUTH_KEY_REQUEST:
+        NRF_LOG_INFO("BLE_GAP_EVT_AUTH_KEY_REQUEST");
+        break;
+
+    case BLE_GAP_EVT_LESC_DHKEY_REQUEST:
+        NRF_LOG_INFO("BLE_GAP_EVT_LESC_DHKEY_REQUEST");
+        break;
+
+     case BLE_GAP_EVT_AUTH_STATUS:
+         NRF_LOG_INFO("BLE_GAP_EVT_AUTH_STATUS: status=0x%x bond=0x%x lv4: %d kdist_own:0x%x kdist_peer:0x%x",
+                      p_ble_evt->evt.gap_evt.params.auth_status.auth_status,
+                      p_ble_evt->evt.gap_evt.params.auth_status.bonded,
+                      p_ble_evt->evt.gap_evt.params.auth_status.sm1_levels.lv4,
+                      *((uint8_t *)&p_ble_evt->evt.gap_evt.params.auth_status.kdist_own),
+                      *((uint8_t *)&p_ble_evt->evt.gap_evt.params.auth_status.kdist_peer));
         break;
 
     case BLE_GATTC_EVT_TIMEOUT:
@@ -611,6 +678,51 @@ static void power_management_init(void)
   APP_ERROR_CHECK(err_code);
 }
 
+static void enable_passkey(void)
+{
+  ble_gap_opt_t gap_opt;
+  memset(&gap_opt, 0, sizeof(gap_opt));
+
+  gap_opt.passkey.p_passkey = (uint8_t *)"123456";
+
+  ret_code_t err_code = sd_ble_opt_set(BLE_GAP_OPT_PASSKEY, &gap_opt);
+  APP_ERROR_CHECK(err_code);
+}
+
+
+/**@brief Function for the Peer Manager initialization.
+ */
+static void peer_manager_init(void)
+{
+    ble_gap_sec_params_t sec_param;
+    ret_code_t           err_code;
+
+    err_code = pm_init();
+    APP_ERROR_CHECK(err_code);
+
+    memset(&sec_param, 0, sizeof(ble_gap_sec_params_t));
+
+    // Security parameters to be used for all security procedures.
+    sec_param.bond           = SEC_PARAM_BOND;
+    sec_param.mitm           = SEC_PARAM_MITM;
+    sec_param.lesc           = SEC_PARAM_LESC;
+    sec_param.keypress       = SEC_PARAM_KEYPRESS;
+    sec_param.io_caps        = SEC_PARAM_IO_CAPABILITIES;
+    sec_param.oob            = SEC_PARAM_OOB;
+    sec_param.min_key_size   = SEC_PARAM_MIN_KEY_SIZE;
+    sec_param.max_key_size   = SEC_PARAM_MAX_KEY_SIZE;
+    sec_param.kdist_own.enc  = 1;
+    sec_param.kdist_own.id   = 1;
+    sec_param.kdist_peer.enc = 1;
+    sec_param.kdist_peer.id  = 1;
+
+    err_code = pm_sec_params_set(&sec_param);
+    APP_ERROR_CHECK(err_code);
+
+    err_code = pm_register(pm_evt_handler);
+    APP_ERROR_CHECK(err_code);
+    enable_passkey();
+}
 
 /*! \brief Function for handling the idle state (main loop).
  *
@@ -635,7 +747,7 @@ int main(void)
   log_init();
   timers_init();
   buttons_init();
-  led_init(&ob_leds);   /*! \Note: after buttons_init bacause button_init() initializes gpiote module */
+  //led_init(&ob_leds);   /*! \Note: after buttons_init bacause button_init() initializes gpiote module */
   power_management_init();
 #ifndef DISABLE_SD
   ble_stack_init();
@@ -644,12 +756,13 @@ int main(void)
   services_init();
   advertising_init();
   conn_params_init();
+  peer_manager_init();
 #endif
 
   ret_code_t err_code = app_button_enable();
   APP_ERROR_CHECK(err_code);
 
-  advertising_start();
+  advertising_start(false);
 
   // Start execution.
   NRF_LOG_INFO("Live Toy");

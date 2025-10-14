@@ -7,7 +7,8 @@
 
 #include "ble_fcs.h"
 
-#define NRF_LOG_MODULE_NAME ble_fcs
+#define NRF_LOG_MODULE_NAME   ble_fcs
+#define NRF_LOG_LEVEL         2
 #include "nrf_log.h"
 NRF_LOG_MODULE_REGISTER();
 

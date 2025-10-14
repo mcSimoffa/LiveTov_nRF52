@@ -32,6 +32,7 @@
     <ProgramSection alignment="4" load="Yes" runin=".fast_run" name=".fast" />
     <ProgramSection alignment="4" load="Yes" runin=".data_run" name=".data" />
     <ProgramSection alignment="4" load="Yes" runin=".tdata_run" name=".tdata" />
+	<ProgramSection alignment="0x1000" load="No" keep="Yes" name=".fds_reserved" start="$(FLASH_PH_START)+$(FLASH_PH_SIZE)-0x3000" size="0x3000"/>
   </MemorySegment>
   <MemorySegment name="RAM1" start="$(RAM_PH_START)" size="$(RAM_PH_SIZE)">
     <ProgramSection load="no" name=".reserved_ram" start="$(RAM_PH_START)" size="$(RAM_START)-$(RAM_PH_START)" />

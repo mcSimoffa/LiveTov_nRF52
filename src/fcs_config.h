@@ -30,7 +30,7 @@ typedef enum
 #define BLE_FCS_SERVICE_UUID    0x0001
 
 #define BLE_FCS_CHAR_CONFIG(_name)                    \
-static const ble_fcs_char_config_t _name[] =          \
+static ble_fcs_char_config_t _name[] =          \
 {                                                     \
   {                                                   \
     .uuid = 0x0002,                                   \
