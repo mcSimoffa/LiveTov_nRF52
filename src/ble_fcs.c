@@ -8,7 +8,7 @@
 #include "ble_fcs.h"
 
 #define NRF_LOG_MODULE_NAME   ble_fcs
-#define NRF_LOG_LEVEL         2
+#define NRF_LOG_LEVEL         3
 #include "nrf_log.h"
 NRF_LOG_MODULE_REGISTER();
 
@@ -296,8 +296,6 @@ void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
   }
 
   ble_fcs_t * p_ble_fcs = (ble_fcs_t *)p_context;
-
-  uint16_t conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
   ret_code_t  err_code;
 
   switch (p_ble_evt->header.evt_id)
@@ -338,23 +336,6 @@ void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
 
     default:
       break;
-  }
-}
-
-// ----------------------------------------------------------------------------
-void ble_fcs_on_gatt_evt(nrf_ble_gatt_t * p_gatt,
-                        nrf_ble_gatt_evt_t const * p_evt,
-                        void * p_context)
-{
-  if ((p_context == NULL) || (p_evt == NULL))
-  {
-    return;
-  }
-
-  ble_fcs_t * p_ble_fcs = (ble_fcs_t *)p_context;
-  if (p_evt->evt_id == NRF_BLE_GATT_EVT_ATT_MTU_UPDATED)
-  {
-    on_att_mtu_update(p_ble_fcs, p_evt);
   }
 }
 
@@ -437,6 +418,7 @@ bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
   ret_code_t err_code = sd_ble_gatts_rw_authorize_reply(p_ble_fcs->conn_handle,
                                                         &auth_read_params);
   APP_ERROR_CHECK(err_code);
+  return true;
 }
 
 

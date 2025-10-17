@@ -49,6 +49,8 @@
         <configuration Name="Debug" build_exclude_from_build="Yes" />
       </file>
       <file file_name="src/SYS_alive.c" />
+      <file file_name="src/app_ble.c" />
+      <file file_name="src/app_services.c" />
       <file file_name="src/ble_fcs.c" />
       <file file_name="src/led.c" />
       <file file_name="src/main.c" />

@@ -156,15 +156,6 @@ void ble_fcs_init(ble_fcs_t *p_ble_fcs);
  */
 void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context);
 
-/*! \brief Function for handling BLE GATT events.
- *  This function shouls be invoke from top level app
- * \param[in]   p_gatt      GATT instance.
- * \param[in]   p_evt       GATT event.
- * \param[in]   p_context   should contain ble_fcs_t object pointer
- */
-void ble_fcs_on_gatt_evt(nrf_ble_gatt_t * p_gatt,
-                        nrf_ble_gatt_evt_t const * p_evt,
-                        void * p_context);
 
 /*!
  * \brief Notify data
