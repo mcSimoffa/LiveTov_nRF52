@@ -1,11 +1,11 @@
 #include "sdk_common.h"
-//#include "nrf.h"
 #include "app_error.h"
 #include "nrfx_clock.h"
 #include "boards.h"
 #include "app_timer.h"
 #include "app_button.h"
 #include "nrf_pwr_mgmt.h"
+#include "nrf_sdh_ble.h"
 
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
@@ -13,6 +13,7 @@
 #include "SYS_alive.h"
 #include "app_ble.h"
 #include "app_services.h"
+#include "squeaker_drv.h"
 
 
 #define NRF_LOG_MODULE_NAME main
@@ -31,11 +32,7 @@ NRF_LOG_MODULE_REGISTER();
 #define DISCONNECT_LED_INDICATION_MS    1000
 
 
-typedef enum
-{
-  FINDME,
-  SET_SAMPLERATE,
-} custom_cmd_t;
+
 
 /*! ---------------------------------------------------------------------------
           LOCAL VARIABLES
@@ -43,6 +40,36 @@ typedef enum
 #define LED_ARRAY {{BLUE_LED, true}, {GREEN_LED, true}}
 //LEDS_DEF(ob_leds, LED_ARRAY, 2, CHARGE_PUMP, 1);
 APP_TIMER_DEF(led_timer);
+
+static const sound_note_t hello_sound[] =
+{
+  {50, 1047},
+  {00, 0},
+  {50, 1109},
+  {50, 0},
+  {50, 1175},
+};
+
+
+static const sound_note_t connect_sound[] =
+{
+  {40, 1200},
+  {32, 1272},
+  {25, 1348},
+  {20, 1429},
+  {16, 1514},
+  {13, 1605},
+};
+
+static const sound_note_t disconnect_sound[] =
+{
+  {20, 1200},
+  {25, 1071},
+  {31, 956},
+  {39, 854},
+  {48, 762},
+};
+
 
 /*! ---------------------------------------------------------------------------
           PRIVATE FUNCTIONS
@@ -138,7 +165,7 @@ static void buttons_init(void)
   APP_ERROR_CHECK(err_code);
 }
 
-
+// -----------------------------------------------------------------------------
 static void log_init(void)
 {
   ret_code_t err_code = NRF_LOG_INIT(NULL);
@@ -176,6 +203,27 @@ void assert_nrf_callback(uint16_t line_num, const uint8_t *p_file_name)
 }
 
 
+// -----------------------------------------------------------------------------
+static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
+{
+  switch (p_ble_evt->header.evt_id)
+  {
+    case BLE_GAP_EVT_CONNECTED:
+      squeker_Play(connect_sound, ARRAY_SIZE(connect_sound));
+      break;
+
+    case BLE_GAP_EVT_DISCONNECTED:
+      squeker_Play(disconnect_sound, ARRAY_SIZE(disconnect_sound));
+      break;
+
+    default:
+        break;
+  }
+}
+NRF_SDH_BLE_OBSERVER(m_ble_observer, 3, ble_evt_handler, NULL);
+
+
+
 /*! \brief Function for application main entry.
  */
 int main(void)
@@ -186,6 +234,7 @@ int main(void)
   buttons_init();
   //led_init(&ob_leds);   /*! \Note: after buttons_init bacause button_init() initializes gpiote module */
   power_management_init();
+  squeker_Init();
   app_ble_init();
   app_services_init();
   ret_code_t err_code = app_button_enable();
@@ -194,6 +243,7 @@ int main(void)
   app_ble_start();
 
   // Start execution.
+  squeker_Play(hello_sound, ARRAY_SIZE(hello_sound));
   NRF_LOG_INFO("Live Toy");
 
   for (;;)

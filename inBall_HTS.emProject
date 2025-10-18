@@ -45,9 +45,6 @@
       c_preprocessor_definitions="NRF52810_XXAA;DEVELOP_IN_NRF52832;FLOAT_ABI_SOFT"
       gcc_optimization_level="Level 2 balanced" />
     <folder Name="Application">
-      <file file_name="src/I2C.c">
-        <configuration Name="Debug" build_exclude_from_build="Yes" />
-      </file>
       <file file_name="src/SYS_alive.c" />
       <file file_name="src/app_ble.c" />
       <file file_name="src/app_services.c" />
@@ -55,6 +52,7 @@
       <file file_name="src/led.c" />
       <file file_name="src/main.c" />
       <file file_name="config/sdk_config.h" />
+      <file file_name="src/squeaker_drv.c" />
     </folder>
     <folder Name="Segger Startup Files">
       <file file_name="SDK_patches/ses_startup/thumb_crt0.s" />
@@ -114,7 +112,7 @@
         <configuration Name="Debug" build_exclude_from_build="Yes" />
       </file>
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_timer.c">
-        <configuration Name="Debug" build_exclude_from_build="Yes" />
+        <configuration Name="Debug" build_exclude_from_build="No" />
       </file>
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_twim.c">
         <configuration Name="Debug" build_exclude_from_build="Yes" />

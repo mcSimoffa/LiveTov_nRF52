@@ -7,6 +7,7 @@
 
 #include "fcs_config.h"
 #include "ble_fcs.h"
+#include "squeaker_drv.h"
 
 #include "nrf_log_ctrl.h"
 
@@ -23,6 +24,25 @@ NRF_LOG_MODULE_REGISTER();
   --------------------------------------------------------------------------- */
 
 
+typedef enum
+{
+  CMD_SOUND,
+  CMD_VIBRO,
+  CMD_LED,
+} custom_cmd_t;
+
+typedef enum
+{
+  RETCODE_OK,
+
+
+} cmd_retcode_t;
+
+typedef struct
+{
+  uint8_t       cmd;
+  cmd_retcode_t retcode;
+} cmd_answer_t;
 
 /*! ---------------------------------------------------------------------------
           LOCAL VARIABLES
@@ -31,10 +51,42 @@ BLE_FCS_CHAR_CONFIG(fcs_config);
 BLE_FCS_DEF(m_fcs, BLE_FCS_SERVICE_UUID_BASE, BLE_FCS_SERVICE_UUID, fcs_config, ARRAY_SIZE(fcs_config));
 
 
+static const sound_note_t pi_pi_pi_sound[] =
+{
+  {50, 3480},
+  {20, 0},
+  {50, 3500},
+  {20, 0},
+  {50, 3480},
+  {20, 0},
+  {50, 3500},
+};
+
 /*! ---------------------------------------------------------------------------
           PRIVATE FUNCTIONS
   --------------------------------------------------------------------------- */
-static void app_fcs_evt_handler(ble_fcs_t *p_ble_rtd, ble_fcs_evt_t *p_evt)
+static void command_parser(const uint8_t *data, uint16_t size)
+{
+  cmd_retcode_t rc = RETCODE_OK;
+  if ((data[0] == CMD_SOUND) && (size == 0x01))
+  {
+    squeker_Play(pi_pi_pi_sound, ARRAY_SIZE(pi_pi_pi_sound));
+
+  }
+
+
+  // answer compose
+  cmd_answer_t answer =
+  {
+    .cmd = data[0],
+    .retcode = rc,
+  };
+  ble_fcs_channel_data_notify(&m_fcs, BLE_FCS_CONTROL_CHANNEL, &answer, sizeof(answer));
+}
+
+
+// -----------------------------------------------------------------------------
+static void app_fcs_evt_handler(ble_fcs_t *p_fcs, ble_fcs_evt_t *p_evt)
 {
   NRF_LOG_INFO("event %s. Channel #%d", ble_fcs_event_stringify(p_evt->type), p_evt->channel);
   switch (p_evt->type)
@@ -47,6 +99,7 @@ static void app_fcs_evt_handler(ble_fcs_t *p_ble_rtd, ble_fcs_evt_t *p_evt)
     case BLE_FCS_EVENT_WRITE_REQUEST:
       NRF_LOG_INFO("%d bytes", p_evt->op.rd_wr.size);
       NRF_LOG_HEXDUMP_INFO(p_evt->op.rd_wr.p_data, p_evt->op.rd_wr.size);
+      command_parser(p_evt->op.rd_wr.p_data, p_evt->op.rd_wr.size);
       break;
 
     case BLE_FCS_EVENT_READ_REQUEST:

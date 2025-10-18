@@ -175,7 +175,7 @@ void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context);
  */
 bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
                                 uint32_t ch,
-                                uint8_t *data,
+                                void *data,
                                 uint16_t len);
 
 /*!
@@ -194,14 +194,14 @@ bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
  */
 ret_code_t ble_fcs_channel_data_set(ble_fcs_t *p_ble_fcs,
                                 uint32_t ch,
-                                uint8_t *data,
+                                void *data,
                                 uint16_t len);
 
 
 bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
                         uint32_t ch,
                         uint16_t status,
-                        uint8_t *data,
+                        void *data,
                         uint16_t len);
 
 

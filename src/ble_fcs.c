@@ -342,7 +342,7 @@ void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
 //------------------------------------------------------------------------------
 bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
                                 uint32_t ch,
-                                uint8_t *data,
+                                void *data,
                                 uint16_t len)
 {
   bool retval = false;
@@ -362,7 +362,7 @@ bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
     {
       .type = BLE_GATT_HVX_NOTIFICATION,
       .handle = p_ble_fcs->chars[ch].handles.value_handle,
-      .p_data = data,
+      .p_data = (const uint8_t*)data,
       .p_len = &data_len,
     };
 
@@ -394,7 +394,7 @@ bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
 bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
                         uint32_t ch,
                         uint16_t status,
-                        uint8_t *data,
+                        void *data,
                         uint16_t len)
 {
   if ((len == 0) || (len > p_ble_fcs->char_config[ch].size_max) || (p_ble_fcs->conn_handle == BLE_CONN_HANDLE_INVALID))
@@ -410,7 +410,7 @@ bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
       .gatt_status = status,
       .offset      = 0,
       .len         = len,
-      .p_data      = data,
+      .p_data      = (const uint8_t*)data,
       .update      = 1,
     },
   };
@@ -425,14 +425,14 @@ bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
 //------------------------------------------------------------------------------
 ret_code_t  ble_fcs_channel_data_set(ble_fcs_t *p_ble_fcs,
                                     uint32_t ch,
-                                    uint8_t *data,
+                                    void *data,
                                     uint16_t len)
 {
   ble_gatts_value_t gatts_value =
   {
     .len     = len,
     .offset  = 0,
-    .p_value = data,
+    .p_value = (uint8_t*)data,
   };
   return sd_ble_gatts_value_set(p_ble_fcs->conn_handle, p_ble_fcs->chars[ch].handles.value_handle, &gatts_value);
 }
