@@ -39,6 +39,7 @@ typedef struct
 NRF_SECTION_SET_DEF(fcs_events, ble_fcs_evt_handler_t, BLE_FCS_HANDLER_PRIORITY_COUNT);
 static char * event_str[] = EVENT_STR();
 
+#ifndef DISABLE_SD
 /*! ---------------------------------------------------------------------------
          LOCAL FUNCTIONS
   --------------------------------------------------------------------------- */
@@ -443,6 +444,31 @@ bool ble_fcs_is_tx_busy(ble_fcs_t *p_ble_fcs)
 {
   return p_ble_fcs->hvx_busy;
 }
+
+
+#else
+void ble_fcs_init(ble_fcs_t *p_ble_fcs) {}
+void ble_fcs_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context){}
+bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
+                                uint32_t ch,
+                                void *data,
+                                uint16_t len)
+{return true;}
+bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
+                        uint32_t ch,
+                        uint16_t status,
+                        void *data,
+                        uint16_t len)
+{return true;}
+ret_code_t  ble_fcs_channel_data_set(ble_fcs_t *p_ble_fcs,
+                                    uint32_t ch,
+                                    void *data,
+                                    uint16_t len)
+{return NRF_SUCCESS;}
+
+bool ble_fcs_is_tx_busy(ble_fcs_t *p_ble_fcs) {return false;}
+
+#endif
 
 //------------------------------------------------------------------------------
 const char *ble_fcs_event_stringify(ble_fcs_evt_type_t event)

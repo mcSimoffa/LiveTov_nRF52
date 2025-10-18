@@ -6,7 +6,6 @@
 #include "app_button.h"
 #include "nrf_pwr_mgmt.h"
 #include "nrf_sdh_ble.h"
-
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
 
@@ -14,6 +13,7 @@
 #include "app_ble.h"
 #include "app_services.h"
 #include "squeaker_drv.h"
+#include "vibro_drv.h"
 
 
 #define NRF_LOG_MODULE_NAME main
@@ -115,6 +115,7 @@ static void timers_init(void)
                               led_timer_handler);
   APP_ERROR_CHECK(err_code);
 }
+
 
 static void findme_led_off()
 {
@@ -235,8 +236,11 @@ int main(void)
   //led_init(&ob_leds);   /*! \Note: after buttons_init bacause button_init() initializes gpiote module */
   power_management_init();
   squeker_Init();
+  vibro_Init();
+
   app_ble_init();
   app_services_init();
+
   ret_code_t err_code = app_button_enable();
   APP_ERROR_CHECK(err_code);
 

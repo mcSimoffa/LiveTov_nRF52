@@ -1,4 +1,5 @@
 #include "nordic_common.h"
+#include "nrfx_clock.h"
 #include "nrf.h"
 #include "app_error.h"
 #include "ble.h"
@@ -509,7 +510,9 @@ void app_ble_init(void)
 // ---------------------------------------------------------------------------
 void app_ble_start(void)
 {
+#ifndef DISABLE_SD
   advertising_start(false);
   // Start execution.
   NRF_LOG_INFO("BLE started");
+#endif
 }

@@ -8,6 +8,7 @@
 #include "fcs_config.h"
 #include "ble_fcs.h"
 #include "squeaker_drv.h"
+#include "vibro_drv.h"
 
 #include "nrf_log_ctrl.h"
 
@@ -34,8 +35,10 @@ typedef enum
 typedef enum
 {
   RETCODE_OK,
-
-
+  RETCODE_UNKNOWN_CMD,
+  RETCODE_INVALID_CMD_SIZE,
+  RETCODE_INVALID_PARAM,
+  
 } cmd_retcode_t;
 
 typedef struct
@@ -68,12 +71,36 @@ static const sound_note_t pi_pi_pi_sound[] =
 static void command_parser(const uint8_t *data, uint16_t size)
 {
   cmd_retcode_t rc = RETCODE_OK;
-  if ((data[0] == CMD_SOUND) && (size == 0x01))
+  switch (data[0])
   {
-    squeker_Play(pi_pi_pi_sound, ARRAY_SIZE(pi_pi_pi_sound));
+    case CMD_SOUND:
+      if (size != 0x01)
+      {
+        rc = RETCODE_INVALID_CMD_SIZE;
+        break;
+      }
+      squeker_Play(pi_pi_pi_sound, ARRAY_SIZE(pi_pi_pi_sound));
+      break;
 
+    case CMD_VIBRO:
+      if (size != 0x03)
+      {
+        rc = RETCODE_INVALID_CMD_SIZE;
+        break;
+      }
+      uint16_t *p_dur = (uint16_t*)&data[1];
+      if (*p_dur > 5000)
+      {
+        rc = RETCODE_INVALID_PARAM;
+        break;
+      }
+      vibro_Run(*p_dur);
+      break;
+
+    default:
+      rc = RETCODE_UNKNOWN_CMD;
+      break;
   }
-
 
   // answer compose
   cmd_answer_t answer =
