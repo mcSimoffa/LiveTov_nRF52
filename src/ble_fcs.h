@@ -33,7 +33,7 @@ extern "C" {
 typedef struct
 {
   uint16_t        uuid;
-  uint8_t         size_min;
+  uint16_t        size_min;
   uint16_t        size_max;
   uint8_t         permittion;
   security_req_t  read_access;
@@ -86,6 +86,7 @@ typedef struct
 typedef struct
 {
   uint16_t uuid;                    //< Characteristic UUID.
+  uint16_t  fupd;   //force update bytes for read chars without deffered.
   ble_gatts_char_handles_t handles; //< Characteristic handles.
 } characteristic_t;
 
@@ -189,8 +190,7 @@ bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
  * \param[in] data_len  Data length to send in bytes. To determine the maximum value use
  *                      ble_fcs_max_payload_get function. Should be more than 0.
  *
- * \retval True, if data accepted.
- * \retval False if data rejected
+ * \retval NRF_SUCCESS if success data set (even if no active connection)
  */
 ret_code_t ble_fcs_channel_data_set(ble_fcs_t *p_ble_fcs,
                                 uint32_t ch,

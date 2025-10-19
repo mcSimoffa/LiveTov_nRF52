@@ -22,6 +22,7 @@ NRF_LOG_MODULE_REGISTER();
 
 #define INVALID_CHANNEL     UINT32_MAX
 
+
 /*! ---------------------------------------------------------------------------
           PRIVATE TYPES
   --------------------------------------------------------------------------- */
@@ -98,6 +99,23 @@ static void on_att_mtu_update(ble_fcs_t *p_ble_fcs, nrf_ble_gatt_evt_t const *ev
 static void on_connected(ble_fcs_t *p_ble_fcs, ble_evt_t const *ble_evt)
 {
   p_ble_fcs->conn_handle = ble_evt->evt.gap_evt.conn_handle;
+
+  // update read values without deffered read feature if necessary
+  for (uint32_t i=0; i<p_ble_fcs->chars_amount; i++)
+  {
+    if (p_ble_fcs->chars[i].fupd)
+    {
+      ASSERT((p_ble_fcs->char_config[i].read_access & READ_PERMITTION)
+      && ((p_ble_fcs->char_config[i].read_access & DEFFERED_READ) == 0));
+
+      ret_code_t err = ble_fcs_channel_data_set(p_ble_fcs, i,
+                                  p_ble_fcs->char_config[i].p_read_init_value,
+                                  p_ble_fcs->chars[i].fupd);
+      APP_ERROR_CHECK(err);
+      NRF_LOG_INFO("Read value for char %d was updated (%db)", i, p_ble_fcs->chars[i].fupd);
+      p_ble_fcs->chars[i].fupd = 0;
+    }
+  }
 }
 
 
@@ -233,6 +251,13 @@ static void on_tx_complete(ble_fcs_t *p_ble_fcs)
   event_reporter(p_ble_fcs, &event);
 }
 
+// -----------------------------------------------------------------------------
+static inline bool input_param_check(ble_fcs_t *p_ble_fcs, uint32_t ch, void *p_data, uint16_t len)
+{
+  return p_data && len
+       && (len <= p_ble_fcs->char_config[ch].size_max)
+       && (p_ble_fcs->conn_handle != BLE_CONN_HANDLE_INVALID);
+}
 
 
 /*! ---------------------------------------------------------------------------
@@ -258,8 +283,10 @@ void ble_fcs_init(ble_fcs_t *p_ble_fcs)
 
   for (uint32_t i=0; i<p_ble_fcs->chars_amount; i++)
   {
-    p_ble_fcs->chars[i].uuid = p_ble_fcs->char_config->uuid;
+    p_ble_fcs->chars[i].uuid = p_ble_fcs->char_config[i].uuid;
     memset(&p_ble_fcs->chars[i].handles, 0xFF, sizeof(ble_gatts_char_handles_t));
+
+    ASSERT(p_ble_fcs->char_config[i].size_min <= p_ble_fcs->char_config[i].size_max);
 
     ble_add_char_params_t params =
     {
@@ -284,6 +311,7 @@ void ble_fcs_init(ble_fcs_t *p_ble_fcs)
   }
   nrf_mtx_init(&p_ble_fcs->write_protect_mtx);
   p_ble_fcs->hvx_busy = false;
+  p_ble_fcs->conn_handle = BLE_CONN_HANDLE_INVALID;
 }
 
 
@@ -350,7 +378,7 @@ bool ble_fcs_channel_data_notify(ble_fcs_t *p_ble_fcs,
   /* sd_ble_gatts_hvx() does not handle correctly buffers of length 0, so they should
    * not be passed into it. If such buffers are passed into, the notifications can
    * turn off by itself. This is undocumented in Nordic's documentation. */
-  if ((len == 0) || (len > p_ble_fcs->char_config[ch].size_max) || (p_ble_fcs->conn_handle == BLE_CONN_HANDLE_INVALID))
+  if (input_param_check(p_ble_fcs, ch, data, len) == false)
   {
     return retval;
   }
@@ -398,7 +426,7 @@ bool ble_fcs_read_reply(ble_fcs_t *p_ble_fcs,
                         void *data,
                         uint16_t len)
 {
-  if ((len == 0) || (len > p_ble_fcs->char_config[ch].size_max) || (p_ble_fcs->conn_handle == BLE_CONN_HANDLE_INVALID))
+  if (input_param_check(p_ble_fcs, ch, data, len) == false)
   {
     return false;
   }
@@ -429,6 +457,20 @@ ret_code_t  ble_fcs_channel_data_set(ble_fcs_t *p_ble_fcs,
                                     void *data,
                                     uint16_t len)
 {
+  if (data && len && (len <= p_ble_fcs->char_config[ch].size_max))
+  {
+    if (p_ble_fcs->conn_handle == BLE_CONN_HANDLE_INVALID)
+    {
+      memcpy(p_ble_fcs->char_config[ch].p_read_init_value, data, len);
+      p_ble_fcs->chars[ch].fupd = len;
+      return NRF_SUCCESS;
+    }
+  }
+  else
+  {
+    return NRF_ERROR_INVALID_PARAM;
+  }
+
   ble_gatts_value_t gatts_value =
   {
     .len     = len,
