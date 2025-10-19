@@ -306,22 +306,36 @@ SECTIONS
 
   . = ASSERT(__fcs_events_start__ == __fcs_events_end__ || (__fcs_events_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .fcs_events is too large to fit in FLASH1 memory segment");
 
-  __dps_evt_data_load_start__ = ALIGN(__fcs_events_end__ , 4);
-  .dps_evt_data ALIGN(__fcs_events_end__ , 4) : AT(ALIGN(__fcs_events_end__ , 4))
+  __pof_data_load_start__ = ALIGN(__fcs_events_end__ , 4);
+  .pof_data ALIGN(__fcs_events_end__ , 4) : AT(ALIGN(__fcs_events_end__ , 4))
   {
-    __dps_evt_data_start__ = .;
-    __start_dps_evt_data =   __dps_evt_data_start__;
-    KEEP(*(SORT(.dps_evt_data*)))
+    __pof_data_start__ = .;
+    __start_pof_data =   __pof_data_start__;
+    KEEP(*(.pof_data*))
   }
-  __dps_evt_data_end__ = __dps_evt_data_start__ + SIZEOF(.dps_evt_data);
-  __dps_evt_data_size__ = SIZEOF(.dps_evt_data);
-  __stop_dps_evt_data =   __dps_evt_data_end__;
-  __dps_evt_data_load_end__ = __dps_evt_data_end__;
+  __pof_data_end__ = __pof_data_start__ + SIZEOF(.pof_data);
+  __pof_data_size__ = SIZEOF(.pof_data);
+  __stop_pof_data =   __pof_data_end__;
+  __pof_data_load_end__ = __pof_data_end__;
 
-  . = ASSERT(__dps_evt_data_start__ == __dps_evt_data_end__ || (__dps_evt_data_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .dps_evt_data is too large to fit in FLASH1 memory segment");
+  . = ASSERT(__pof_data_start__ == __pof_data_end__ || (__pof_data_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .pof_data is too large to fit in FLASH1 memory segment");
 
-  __nrf_sections_load_start__ = ALIGN(__dps_evt_data_end__ , 4);
-  .nrf_sections ALIGN(__dps_evt_data_end__ , 4) (NOLOAD) : AT(ALIGN(__dps_evt_data_end__ , 4))
+  __adc_evt_data_load_start__ = ALIGN(__pof_data_end__ , 4);
+  .adc_evt_data ALIGN(__pof_data_end__ , 4) : AT(ALIGN(__pof_data_end__ , 4))
+  {
+    __adc_evt_data_start__ = .;
+    __start_adc_evt_data =   __adc_evt_data_start__;
+    KEEP(*(.adc_evt_data*))
+  }
+  __adc_evt_data_end__ = __adc_evt_data_start__ + SIZEOF(.adc_evt_data);
+  __adc_evt_data_size__ = SIZEOF(.adc_evt_data);
+  __stop_adc_evt_data =   __adc_evt_data_end__;
+  __adc_evt_data_load_end__ = __adc_evt_data_end__;
+
+  . = ASSERT(__adc_evt_data_start__ == __adc_evt_data_end__ || (__adc_evt_data_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .adc_evt_data is too large to fit in FLASH1 memory segment");
+
+  __nrf_sections_load_start__ = ALIGN(__adc_evt_data_end__ , 4);
+  .nrf_sections ALIGN(__adc_evt_data_end__ , 4) (NOLOAD) : AT(ALIGN(__adc_evt_data_end__ , 4))
   {
     __nrf_sections_start__ = .;
     __start_nrf_sections =   __nrf_sections_start__;

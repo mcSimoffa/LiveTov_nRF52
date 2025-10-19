@@ -8,7 +8,7 @@
 #include "nrf_sdh_ble.h"
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
-
+#include "POF.h"
 #include "SYS_alive.h"
 #include "app_ble.h"
 #include "app_services.h"
@@ -235,6 +235,7 @@ int main(void)
   buttons_init();
   //led_init(&ob_leds);   /*! \Note: after buttons_init bacause button_init() initializes gpiote module */
   power_management_init();
+  POF_Init();
   squeker_Init();
   vibro_Init();
 
@@ -252,6 +253,7 @@ int main(void)
 
   for (;;)
   {
+    POF_Process();
     if ((NRF_LOG_PROCESS() == false) && PWR_CheckSleepEn())
     {
       nrf_pwr_mgmt_run();

@@ -1,15 +1,15 @@
-#include "nordic_common.h"
+#include "sdk_common.h"
 #include "nrf.h"
 #include "nrf_sdh_ble.h"
 #include "app_error.h"
 #include "ble.h"
 #include "ble_err.h"
 
-#include "fcs_config.h"
+#include "POF.h"
 #include "ble_fcs.h"
 #include "squeaker_drv.h"
 #include "vibro_drv.h"
-
+#include "battery.h"
 #include "nrf_log_ctrl.h"
 
 
@@ -23,8 +23,56 @@ NRF_LOG_MODULE_REGISTER();
 /*! ---------------------------------------------------------------------------
           DEFINES
   --------------------------------------------------------------------------- */
+/*! \brief Base UUID used for FCS Service.
+ *
+ * UUID = c00ac5e5-6c63-4979-ab48-a7610e88550b
+ * */
+#define BLE_FCS_SERVICE_UUID_BASE                                                          \
+{                                                                                          \
+        0x0B, 0x55, 0x88, 0x0e, 0x61, 0xa7, 0x48, 0xab, 0x79, 0x49, 0x63, 0x6c, 0xe5,      \
+                0xc5, 0x0a, 0xc0                                                           \
+}
+
+/*!
+ * \brief Available data channels.
+ *
+ * \note Do not change the order without checking where it is used.
+ */
+typedef enum
+{
+  BLE_FCS_BATTERY_CHANNEL,
+  BLE_FCS_CONTROL_CHANNEL,
+  BLE_FCS_TOTAL_CHANNELS,
+} ble_fcs_channel_t;
+
+#define BLE_FCS_SERVICE_UUID    0x0001
+
+#define BLE_FCS_CHAR_CONFIG(_name)                    \
+static ble_fcs_char_config_t _name[] =                \
+{                                                     \
+  {                                                   \
+    .uuid = 0x0002,                                   \
+    .size_min = 3,                                    \
+    .size_max = 3,                                    \
+    .permittion = READ_PERMITTION | DEFFERED_READ,    \
+    .read_access = SEC_OPEN,                          \
+    .p_read_init_value = (uint8_t*)&(uint8_t[3]){},   \
+  },                                                  \
+  {                                                   \
+    .uuid = 0x0003,                                   \
+    .size_min = 2,                                    \
+    .size_max = 8,                                    \
+    .permittion = WRITE_PERMITTION | NOTIFY_PERMITTION,\
+    .write_access = SEC_OPEN,                         \
+    .cccd_write_access = SEC_OPEN,                    \
+  },                                                  \
+}
 
 
+
+/*! ---------------------------------------------------------------------------
+          PRIVATE TYPES
+  --------------------------------------------------------------------------- */
 typedef enum
 {
   CMD_SOUND,
@@ -113,6 +161,30 @@ static void command_parser(const uint8_t *data, uint16_t size)
 
 
 // -----------------------------------------------------------------------------
+static void batt_voltage_callback(uint16_t mv, bat_lvl_t pof_level)
+{
+  typedef struct
+  {
+    uint16_t mv;
+    uint8_t pof;
+  } __attribute((packed)) batt_info_t;
+
+  batt_info_t batt_info =
+  {
+    .mv = mv,
+    .pof = pof_level,
+  };
+
+  bool res = ble_fcs_read_reply(&m_fcs,
+                    BLE_FCS_BATTERY_CHANNEL,
+                    BLE_GATT_STATUS_SUCCESS,
+                    &batt_info,
+                    sizeof(batt_info_t));
+  NRF_LOG_INFO("Reply result %d. Mv=%d Pof level=%d", res, batt_info.mv, batt_info.pof);
+}
+
+
+// -----------------------------------------------------------------------------
 static void app_fcs_evt_handler(ble_fcs_t *p_fcs, ble_fcs_evt_t *p_evt)
 {
   NRF_LOG_INFO("event %s. Channel #%d", ble_fcs_event_stringify(p_evt->type), p_evt->channel);
@@ -131,12 +203,7 @@ static void app_fcs_evt_handler(ble_fcs_t *p_fcs, ble_fcs_evt_t *p_evt)
 
     case BLE_FCS_EVENT_READ_REQUEST:
     {
-      uint8_t mock[2] ={0x55, 0x24};
-      ble_fcs_read_reply(&m_fcs,
-                        p_evt->channel,
-                        BLE_GATT_STATUS_SUCCESS,
-                        mock,
-                        sizeof(mock));
+      battery_get_voltage(batt_voltage_callback);
       break;
     }
 
@@ -169,5 +236,6 @@ NRF_SDH_BLE_OBSERVER(m_ble_observer, 3, ble_evt_handler, NULL);
  */
 void app_services_init(void)
 {
+  battery_Startup();
   ble_fcs_init(&m_fcs);
 }

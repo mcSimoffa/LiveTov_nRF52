@@ -3,6 +3,8 @@
 #include "app_error.h"
 #include "nrf_gpio.h"
 #include "app_timer.h"
+#include "POF.h"
+
 #include "vibro_drv.h"
 
 #define NRF_LOG_MODULE_NAME   vibro
@@ -35,7 +37,19 @@ static void turn_off(void)
   nrf_gpio_cfg_input(VIBRO_MOTOR_PIN, NRF_GPIO_PIN_PULLUP);
 }
 
-//--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+//-----------------------------------------------------------------------------
+static void pof_cb(void)
+{
+  if (POF_GetBatteryLevel() >= BAT_LVL_2V2)
+  {
+    turn_on();
+  }
+}
+POF_HANDLER_REGISTER(pof_cb, 0);
+
+
+//-----------------------------------------------------------------------------
 static void duration_timer_handler(void *p_context)
 {
   turn_off();
@@ -55,9 +69,12 @@ void vibro_Init(void)
 //-----------------------------------------------------------------------------
 void vibro_Run(uint32_t duration_ms)
 {
-  turn_on();
-  ret_code_t err_code = app_timer_start(duration_timer, APP_TIMER_TICKS(duration_ms), NULL);
-  APP_ERROR_CHECK(err_code);
+  if (POF_GetBatteryLevel() < BAT_LVL_2V2)
+  {
+    turn_on();
+    ret_code_t err_code = app_timer_start(duration_timer, APP_TIMER_TICKS(duration_ms), NULL);
+    APP_ERROR_CHECK(err_code);
+  }
 }
 
 //-----------------------------------------------------------------------------
