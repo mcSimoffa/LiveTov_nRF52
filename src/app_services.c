@@ -10,6 +10,7 @@
 #include "squeaker_drv.h"
 #include "vibro_drv.h"
 #include "battery.h"
+#include "temperature.h"
 #include "nrf_log_ctrl.h"
 
 
@@ -41,32 +42,13 @@ NRF_LOG_MODULE_REGISTER();
 typedef enum
 {
   BLE_FCS_BATTERY_CHANNEL,
+  BLE_FCS_TEMPERATURE_CHANNEL,
   BLE_FCS_CONTROL_CHANNEL,
   BLE_FCS_TOTAL_CHANNELS,
 } ble_fcs_channel_t;
 
 #define BLE_FCS_SERVICE_UUID    0x0001
 
-#define BLE_FCS_CHAR_CONFIG(_name)                    \
-static ble_fcs_char_config_t _name[] =                \
-{                                                     \
-  {                                                   \
-    .uuid = 0x0002,                                   \
-    .size_min = 3,                                    \
-    .size_max = 3,                                    \
-    .permittion = READ_PERMITTION | DEFFERED_READ,    \
-    .read_access = SEC_OPEN,                          \
-    .p_read_init_value = (uint8_t*)&(uint8_t[3]){},   \
-  },                                                  \
-  {                                                   \
-    .uuid = 0x0003,                                   \
-    .size_min = 2,                                    \
-    .size_max = 8,                                    \
-    .permittion = WRITE_PERMITTION | NOTIFY_PERMITTION,\
-    .write_access = SEC_OPEN,                         \
-    .cccd_write_access = SEC_OPEN,                    \
-  },                                                  \
-}
 
 
 
@@ -98,7 +80,34 @@ typedef struct
 /*! ---------------------------------------------------------------------------
           LOCAL VARIABLES
   --------------------------------------------------------------------------- */
-BLE_FCS_CHAR_CONFIG(fcs_config);
+static ble_fcs_char_config_t fcs_config[] =
+{
+  {
+    .uuid = 0x0002,
+    .size_min = 3,
+    .size_max = 3,
+    .permittion = READ_PERMITTION | DEFFERED_READ,
+    .read_access = SEC_JUST_WORKS,
+  },
+  {
+    .uuid = 0x0003,
+    .size_min = 2,
+    .size_max = 2,
+    .permittion = READ_PERMITTION,
+    .read_access = SEC_JUST_WORKS,
+    .p_read_init_value = (uint8_t*)&(int16_t){NO_TEMP_VAL},
+  },
+  {
+    .uuid = 0x0004,
+    .size_min = 2,
+    .size_max = 8,
+    .permittion = WRITE_PERMITTION | NOTIFY_PERMITTION,
+    .write_access = SEC_JUST_WORKS,
+    .cccd_write_access = SEC_JUST_WORKS,
+  },
+};
+
+
 BLE_FCS_DEF(m_fcs, BLE_FCS_SERVICE_UUID_BASE, BLE_FCS_SERVICE_UUID, fcs_config, ARRAY_SIZE(fcs_config));
 
 
@@ -224,6 +233,18 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
   ble_fcs_on_ble_evt(p_ble_evt, (void*)&m_fcs);
 }
 NRF_SDH_BLE_OBSERVER(m_ble_observer, 3, ble_evt_handler, NULL);
+
+
+// -----------------------------------------------------------------------------
+static void temperature_cb(int16_t _tempr)
+{
+  int16_t tempr = _tempr;
+  ret_code_t ret = ble_fcs_channel_data_set(&m_fcs,
+                                BLE_FCS_TEMPERATURE_CHANNEL,
+                                &tempr, sizeof(uint16_t));
+  NRF_LOG_INFO("Ret_code=%d",ret);
+}
+TEMPERATURE_MEA_HANDLER_REGISTER(temperature_cb, 0);
 
 
 

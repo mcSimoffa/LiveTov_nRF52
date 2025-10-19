@@ -57,6 +57,7 @@
       <file file_name="src/main.c" />
       <file file_name="config/sdk_config.h" />
       <file file_name="src/squeaker_drv.c" />
+      <file file_name="src/temperature.c" />
       <file file_name="src/vibro_drv.c" />
     </folder>
     <folder Name="Segger Startup Files">

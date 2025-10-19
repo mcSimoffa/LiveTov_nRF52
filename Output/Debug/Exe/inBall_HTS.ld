@@ -334,8 +334,22 @@ SECTIONS
 
   . = ASSERT(__adc_evt_data_start__ == __adc_evt_data_end__ || (__adc_evt_data_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .adc_evt_data is too large to fit in FLASH1 memory segment");
 
-  __nrf_sections_load_start__ = ALIGN(__adc_evt_data_end__ , 4);
-  .nrf_sections ALIGN(__adc_evt_data_end__ , 4) (NOLOAD) : AT(ALIGN(__adc_evt_data_end__ , 4))
+  __tempr_data_load_start__ = ALIGN(__adc_evt_data_end__ , 4);
+  .tempr_data ALIGN(__adc_evt_data_end__ , 4) : AT(ALIGN(__adc_evt_data_end__ , 4))
+  {
+    __tempr_data_start__ = .;
+    __start_tempr_data =   __tempr_data_start__;
+    KEEP(*(.tempr_data*))
+  }
+  __tempr_data_end__ = __tempr_data_start__ + SIZEOF(.tempr_data);
+  __tempr_data_size__ = SIZEOF(.tempr_data);
+  __stop_tempr_data =   __tempr_data_end__;
+  __tempr_data_load_end__ = __tempr_data_end__;
+
+  . = ASSERT(__tempr_data_start__ == __tempr_data_end__ || (__tempr_data_end__ - __FLASH1_segment_start__) <= __FLASH1_segment_size__ , "error: .tempr_data is too large to fit in FLASH1 memory segment");
+
+  __nrf_sections_load_start__ = ALIGN(__tempr_data_end__ , 4);
+  .nrf_sections ALIGN(__tempr_data_end__ , 4) (NOLOAD) : AT(ALIGN(__tempr_data_end__ , 4))
   {
     __nrf_sections_start__ = .;
     __start_nrf_sections =   __nrf_sections_start__;

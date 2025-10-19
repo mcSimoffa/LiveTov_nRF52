@@ -14,7 +14,7 @@
 #include "app_services.h"
 #include "squeaker_drv.h"
 #include "vibro_drv.h"
-
+#include "temperature.h"
 
 #define NRF_LOG_MODULE_NAME main
 #include "nrf_log.h"
@@ -241,6 +241,7 @@ int main(void)
 
   app_ble_init();
   app_services_init();
+  temperature_Init();
 
   ret_code_t err_code = app_button_enable();
   APP_ERROR_CHECK(err_code);
@@ -254,6 +255,7 @@ int main(void)
   for (;;)
   {
     POF_Process();
+    temperature_Process();
     if ((NRF_LOG_PROCESS() == false) && PWR_CheckSleepEn())
     {
       nrf_pwr_mgmt_run();

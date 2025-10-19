@@ -1,7 +1,5 @@
 #pragma once
 
-#include <stdint.h>
-#include <stdbool.h>
 #include "app_util_platform.h"
 #include "nrf_section_iter.h"
 

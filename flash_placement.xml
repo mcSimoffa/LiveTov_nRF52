@@ -21,6 +21,7 @@
 	<ProgramSection alignment="4" keep="Yes" load="Yes" name=".fcs_events" inputsections="*(SORT(.fcs_events*))" address_symbol="__start_fcs_events" end_symbol="__stop_fcs_events" />
 	<ProgramSection alignment="4" keep="Yes" load="Yes" name=".pof_data" inputsections="*(.pof_data*)" address_symbol="__start_pof_data" end_symbol="__stop_pof_data" />
 	<ProgramSection alignment="4" keep="Yes" load="Yes" name=".adc_evt_data" inputsections="*(.adc_evt_data*)" address_symbol="__start_adc_evt_data" end_symbol="__stop_adc_evt_data" />
+	<ProgramSection alignment="4" keep="Yes" load="Yes" name=".tempr_data" inputsections="*(.tempr_data*)" address_symbol="__start_tempr_data" end_symbol="__stop_tempr_data" />
     <ProgramSection alignment="4" keep="Yes" load="No" name=".nrf_sections" address_symbol="__start_nrf_sections" />
     <ProgramSection alignment="4" keep="Yes" load="Yes" name=".cli_sorted_cmd_ptrs"  inputsections="*(.cli_sorted_cmd_ptrs*)" runin=".cli_sorted_cmd_ptrs_run"/>
     <ProgramSection alignment="4" keep="Yes" load="Yes" name=".fs_data"  inputsections="*(.fs_data*)" runin=".fs_data_run"/>
