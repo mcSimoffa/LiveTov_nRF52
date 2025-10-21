@@ -34,7 +34,16 @@ NRF_LOG_MODULE_REGISTER();
                 0xc5, 0x0a, 0xc0                                                           \
 }
 
-/*!
+
+#define BLE_FCS_SERVICE_UUID      0x0001
+#define  CUSTOM_SOUND_SIZE_MAX    16
+
+
+
+/*! ---------------------------------------------------------------------------
+          PRIVATE TYPES
+  --------------------------------------------------------------------------- */
+  /*!
  * \brief Available data channels.
  *
  * \note Do not change the order without checking where it is used.
@@ -47,18 +56,12 @@ typedef enum
   BLE_FCS_TOTAL_CHANNELS,
 } ble_fcs_channel_t;
 
-#define BLE_FCS_SERVICE_UUID    0x0001
 
-
-
-
-/*! ---------------------------------------------------------------------------
-          PRIVATE TYPES
-  --------------------------------------------------------------------------- */
 typedef enum
 {
-  CMD_SOUND,
+  CMD_FINDME,
   CMD_VIBRO,
+  CMD_SOUND,
   CMD_LED,
 } custom_cmd_t;
 
@@ -99,8 +102,8 @@ static ble_fcs_char_config_t fcs_config[] =
   },
   {
     .uuid = 0x0004,
-    .size_min = 2,
-    .size_max = 8,
+    .size_min = 1,
+    .size_max = 68,
     .permittion = WRITE_PERMITTION | NOTIFY_PERMITTION,
     .write_access = SEC_JUST_WORKS,
     .cccd_write_access = SEC_JUST_WORKS,
@@ -111,7 +114,7 @@ static ble_fcs_char_config_t fcs_config[] =
 BLE_FCS_DEF(m_fcs, BLE_FCS_SERVICE_UUID_BASE, BLE_FCS_SERVICE_UUID, fcs_config, ARRAY_SIZE(fcs_config));
 
 
-static const sound_note_t pi_pi_pi_sound[] =
+static const sound_note_t find_me_sound[] =
 {
   {50, 3480},
   {20, 0},
@@ -122,6 +125,8 @@ static const sound_note_t pi_pi_pi_sound[] =
   {50, 3500},
 };
 
+static sound_note_t custom_sound[CUSTOM_SOUND_SIZE_MAX];
+
 /*! ---------------------------------------------------------------------------
           PRIVATE FUNCTIONS
   --------------------------------------------------------------------------- */
@@ -130,13 +135,13 @@ static void command_parser(const uint8_t *data, uint16_t size)
   cmd_retcode_t rc = RETCODE_OK;
   switch (data[0])
   {
-    case CMD_SOUND:
+    case CMD_FINDME:
       if (size != 0x01)
       {
         rc = RETCODE_INVALID_CMD_SIZE;
         break;
       }
-      squeker_Play(pi_pi_pi_sound, ARRAY_SIZE(pi_pi_pi_sound));
+      squeker_Play(find_me_sound, ARRAY_SIZE(find_me_sound));
       break;
 
     case CMD_VIBRO:
@@ -152,6 +157,16 @@ static void command_parser(const uint8_t *data, uint16_t size)
         break;
       }
       vibro_Run(*p_dur);
+      break;
+
+    case CMD_SOUND:
+      if ((size % sizeof(sound_note_t) != 1)
+        || (size / sizeof(sound_note_t) > CUSTOM_SOUND_SIZE_MAX))
+      {
+        rc = RETCODE_INVALID_CMD_SIZE;
+      }
+      memcpy(custom_sound, &data[1], size - 1);
+      squeker_Play(custom_sound, size / sizeof(sound_note_t));
       break;
 
     default:

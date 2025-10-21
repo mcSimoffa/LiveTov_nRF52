@@ -6,7 +6,7 @@ extern "C" {
 
 typedef struct
 {
-  uint32_t duration;
+  uint16_t duration;
   uint16_t  freq;
 } sound_note_t;
 

@@ -43,9 +43,13 @@
       arm_fpu_type="None"
       arm_library_optimization="Small"
       c_preprocessor_definitions="NRF52810_XXAA;DEVELOP_IN_NRF52832;FLOAT_ABI_SOFT"
+      gcc_c_language_standard="gnu11"
       gcc_optimization_level="Level 2 balanced" />
     <folder Name="Application">
       <file file_name="src/ADC.c" />
+      <file file_name="src/LED.c">
+        <configuration Name="Debug" build_exclude_from_build="Yes" />
+      </file>
       <file file_name="src/POF.c" />
       <file file_name="src/SYS_alive.c" />
       <file file_name="src/app_ble.c" />
@@ -53,7 +57,6 @@
       <file file_name="src/app_services.c" />
       <file file_name="src/battery.c" />
       <file file_name="src/ble_fcs.c" />
-      <file file_name="src/led.c" />
       <file file_name="src/main.c" />
       <file file_name="config/sdk_config.h" />
       <file file_name="src/squeaker_drv.c" />
@@ -103,14 +106,14 @@
     </folder>
     <folder Name="nRF_Drivers">
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/integration/nrfx/legacy/nrf_drv_clock.c" />
-      <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/integration/nrfx/legacy/nrf_drv_uart.c">
-        <configuration Name="Debug" build_exclude_from_build="Yes" />
-      </file>
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/soc/nrfx_atomic.c" />
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_clock.c" />
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_gpiote.c" />
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_ppi.c" />
       <file file_name="d:/_forDevelop/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/prs/nrfx_prs.c" />
+      <file file_name="D:/_forDevelop/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_pwm.c">
+        <configuration Name="Debug" build_exclude_from_build="Yes" />
+      </file>
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_saadc.c">
         <configuration Name="Debug" build_exclude_from_build="No" />
       </file>
@@ -121,12 +124,6 @@
         <configuration Name="Debug" build_exclude_from_build="No" />
       </file>
       <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_twim.c">
-        <configuration Name="Debug" build_exclude_from_build="Yes" />
-      </file>
-      <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_uart.c">
-        <configuration Name="Debug" build_exclude_from_build="Yes" />
-      </file>
-      <file file_name="$(SDK_DIR)/nRF5_SDK_17.1.0_ddde560/modules/nrfx/drivers/src/nrfx_uarte.c">
         <configuration Name="Debug" build_exclude_from_build="Yes" />
       </file>
     </folder>

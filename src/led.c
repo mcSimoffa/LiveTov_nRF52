@@ -1,139 +1,370 @@
-#include "nrf_assert.h"
-#include "boards.h"
-#include "nrfx_gpiote.h"
-#include "led.h"
 
+#include <string.h>
+#include "custom_board.h"
+#include "LED.h"
+#include "sdk_errors.h"
+#include "nrf_delay.h"
+#include <nrfx_gpiote.h>
+#include <nrfx_pwm.h>
 
-#define NRF_LOG_MODULE_NAME led
+#define NRF_LOG_MODULE_NAME   LED
+#define NRF_LOG_LEVEL         3
 #include "nrf_log.h"
-NRF_LOG_MODULE_REGISTER();
 
-#define TIM_DIVIDER_FOR_8KHZ    (1000 / 8)    ///< defines the charge pump frequency
 
-//-----------------------------------------------------------------------------
-static void dummy_pump_tmr_handler(nrf_timer_event_t event_type, void *p_context)
+#define TOP_VALUE           1000  // range for PWM hardware
+
+// Breathing parameters
+#define PWM_STEPS             (1000000 / TOP_VALUE) //@ 1MHz of PWM clock
+
+//Flashing parameters
+#define SPLASH_TIME_MS      200
+#define SPLASH_PAUSE_MS     200
+
+typedef void(*pwm_handler_t)(nrfx_pwm_evt_type_t event_type);
+
+typedef struct
 {
-  __asm("nop");
+  uint8_t     active_led;
+  bool        isChPumpActive;
+  bool        isLedsActive;
+} led_ctx_t;
+
+
+static nrfx_pwm_t led_pwm   = NRFX_PWM_INSTANCE(0);
+static nrfx_pwm_t pump_pwm  = NRFX_PWM_INSTANCE(1);
+
+
+static uint8_t led_pin_arr[4] =
+{
+  GREEN_LED,
+  BLUE_LED,
+};
+
+static nrf_pwm_values_common_t      pump_values;
+static nrf_pwm_values_common_t      light_value; // This is inversely proportional to the brightness.
+static nrf_pwm_values_common_t      light_value_gr[16] = {0, 0x8000, 0x8000, 0x8000, 0x8000, 0, 0x8000, 0x8000, 
+                                                          0x8000, 0x8000, 0, 0x8000, 0x8000, 0x8000, 0x8000, 0};
+
+static const uint16_t brightness[LED_MAX] = {70, 70, 70, 70};
+static led_ctx_t led_ctx;
+
+static nrf_pwm_sequence_t const    light_sequence =
+{
+    .values.p_common = &light_value,
+    .length          = NRF_PWM_VALUES_LENGTH(light_value),
+    .repeats         = 1,
+    .end_delay       = 0
+};
+
+static nrf_pwm_sequence_t const    light_sequence_gr =
+{
+    .values.p_common = light_value_gr,
+    .length          = NRF_PWM_VALUES_LENGTH(light_value_gr),
+    .repeats         = 1,
+    .end_delay       = 0
+};
+
+static nrf_pwm_sequence_t const    pump_sequence =
+{
+    .values.p_common = &pump_values,
+    .length          = NRF_PWM_VALUES_LENGTH(pump_values),
+    .repeats         = 1,
+    .end_delay       = 0
+};
+
+
+//----------------------------------------------------------------------------
+// Public functions
+//----------------------------------------------------------------------------
+void LED_Init(void)
+{
+  memset((void*)&led_ctx, 0, sizeof(led_ctx_t)); 
+  nrf_gpio_cfg_output(CHARGE_PUMP_PIN);
+  nrf_gpio_pin_clear(CHARGE_PUMP_PIN);
+  set_all_pins_low();
 }
 
 //----------------------------------------------------------------------------
-static void charge_pump_start(led_t *p_led_arr)
+void LED_Set(led_color_t color, led_mode_t mode)
 {
-  nrfx_gpiote_out_task_enable(p_led_arr->charge_pum_pin);
+  ret_code_t errcode;
+  nrf_pwm_clk_t base_clock;
+  pwm_handler_t pwm_handler = NULL;
+    
+  CHK_ASSERT(color < LED_MAX);  
 
-  ret_code_t err_code = nrfx_ppi_channel_enable(p_led_arr->ppi_pump);
-  APP_ERROR_CHECK(err_code);
+  LED_Stop();  
 
-  nrfx_timer_enable(&p_led_arr->pump_tmr);
-}
-
-//----------------------------------------------------------------------------
-static void charge_pump_stop(led_t *p_led_arr)
-{
-  nrfx_timer_disable(&p_led_arr->pump_tmr);
-  nrfx_gpiote_out_task_disable(p_led_arr->charge_pum_pin);
-
-  ret_code_t err_code = nrfx_ppi_channel_disable(p_led_arr->ppi_pump);
-  APP_ERROR_CHECK(err_code);
-}
-
-//----------------------------------------------------------------------------
-void led_init(led_t *p_led_arr)
-{
-  ret_code_t err_code;
-  const nrfx_gpiote_out_config_t conf = NRFX_GPIOTE_CONFIG_OUT_TASK_TOGGLE(false);
-  const   nrfx_timer_config_t tmr_config =
+  switch (mode)
   {
-    .frequency          = NRF_TIMER_FREQ_2MHz,
-    .mode               = NRF_TIMER_MODE_TIMER,
-    .bit_width          = NRF_TIMER_BIT_WIDTH_8,
-    .interrupt_priority = APP_IRQ_PRIORITY_LOWEST,
-    .p_context          = NULL,
+    case LED_MODE_BREATHING:
+      base_clock = NRF_PWM_CLK_1MHz;
+      pwm_handler = pwm_breathe_handler;      
+      light_value = 0x8000;  //We use inverted pin on startup to prevent parasitic splash before fade in
+      break;
+
+    case LED_MODE_FLASHING:
+      base_clock = NRF_PWM_CLK_1MHz;
+      pwm_handler = pwm_blink_handler;      
+      light_value = get_pwm_for_color(color);
+      break;
+
+    case LED_MODE_ON:
+      base_clock = NRF_PWM_CLK_1MHz;      
+      light_value = get_pwm_for_color(color);
+      break;
+
+    case LED_MODE_OFF:
+      return;
+    
+    default:
+      CHK_ASSERT(false);
+  }
+
+  nrfx_pwm_config_t led_config =
+  {
+    .output_pins = {led_pin_arr[color], NRFX_PWM_PIN_NOT_USED, NRFX_PWM_PIN_NOT_USED, NRFX_PWM_PIN_NOT_USED},
+    .irq_priority = APP_IRQ_PRIORITY_LOWEST,
+    .base_clock = base_clock,
+    .count_mode = NRF_PWM_MODE_UP,
+    .top_value = TOP_VALUE,
+    .load_mode = NRF_PWM_LOAD_COMMON,
+    .step_mode = NRF_PWM_STEP_AUTO
   };
 
-  err_code = nrfx_gpiote_out_init(p_led_arr->charge_pum_pin, &conf);
-  APP_ERROR_CHECK(err_code);
+  led_ctx.active_led = (uint8_t)(0x01 << color);
+  led_ctx.isLedsActive = true;
 
-  err_code = nrfx_timer_init(&p_led_arr->pump_tmr, &tmr_config, dummy_pump_tmr_handler);
-  APP_ERROR_CHECK(err_code);
+  errcode = nrfx_pwm_init(&led_pwm, &led_config, pwm_handler);
+  CHK_ASSERT(errcode == NRFX_SUCCESS);
+  
+  (void)nrfx_pwm_simple_playback(&led_pwm, &light_sequence, 1, NRFX_PWM_FLAG_LOOP);  
+  
+  enable_charge_pump();  
+}
 
-  nrfx_timer_extended_compare(&p_led_arr->pump_tmr,
-                              NRF_TIMER_CC_CHANNEL0,
-                              TIM_DIVIDER_FOR_8KHZ,
-                              TIMER_SHORTS_COMPARE0_CLEAR_Msk,
-                              false);
+//----------------------------------------------------------------------------
 
-  err_code = nrfx_ppi_channel_alloc(&p_led_arr->ppi_pump);
-  APP_ERROR_CHECK(err_code);
-
-  err_code = nrfx_ppi_channel_assign(p_led_arr->ppi_pump,
-                                nrfx_timer_compare_event_address_get(&p_led_arr->pump_tmr, 0),
-                                nrfx_gpiote_out_task_addr_get(p_led_arr->charge_pum_pin));
-  APP_ERROR_CHECK(err_code);
-
-  for (uint8_t i=0; i<p_led_arr->amount; i++)
+void LED_SetAll(void)
+{
+  ret_code_t errcode;
+  uint16_t top_value = 125;  
+    
+  LED_Stop();
+ 
+  nrfx_pwm_config_t led_config =
   {
-    nrf_gpio_cfg_output(p_led_arr->p_leds[i].pin);
-    nrf_gpio_pin_write(p_led_arr->p_leds[i].pin,
-                       p_led_arr->p_leds[i].active_high ? 0 : 1);
+    .output_pins = {led_pin_arr[0], led_pin_arr[1], led_pin_arr[2], led_pin_arr[3]},
+    .irq_priority = APP_IRQ_PRIORITY_LOWEST,
+    .base_clock = NRF_PWM_CLK_1MHz,
+    .count_mode = NRF_PWM_MODE_UP,
+    .top_value = top_value,
+    .load_mode = NRF_PWM_LOAD_INDIVIDUAL,
+    .step_mode = NRF_PWM_STEP_AUTO
+  };
+
+  errcode = nrfx_pwm_init(&led_pwm, &led_config, NULL);
+  CHK_ASSERT(errcode == NRFX_SUCCESS);
+
+  (void)nrfx_pwm_simple_playback(&led_pwm, &light_sequence_gr, 1, NRFX_PWM_FLAG_LOOP);  
+  
+  enable_charge_pump();
+  
+  led_ctx.isLedsActive = true;
+  led_ctx.active_led = 0;
+  for(uint8_t i = 0; i < LED_MAX; i++)
+  {
+    led_ctx.active_led |= 0x01 << i;
   }
 }
 
 //----------------------------------------------------------------------------
-ret_code_t led_on(led_t *p_led_arr, uint32_t pin)
+void LED_Stop(void) 
 {
-  if (pin >= P0_PIN_NUM)
+  if (led_ctx.isLedsActive) 
   {
-    return NRF_ERROR_NOT_FOUND;
-  }
+    bool succeed = nrfx_pwm_stop(&led_pwm, true);
+    CHK_ASSERT(succeed);
+    
+    nrfx_pwm_uninit(&led_pwm);
+    disable_charge_pump();
+    set_all_pins_low();
 
-  for (uint8_t i=0; i<p_led_arr->amount; i++)
+    led_ctx.active_led = 0;
+    led_ctx.isLedsActive = false;
+  }    
+}
+
+//----------------------------------------------------------------------------
+
+bool LED_Get(led_color_t color)
+{
+  if(led_ctx.isLedsActive)
   {
-    if (pin == p_led_arr->p_leds[i].pin)
+    return (led_ctx.active_led & (0x01 << color));
+  }    
+  else
+    return false;  
+}
+
+//----------------------------------------------------------------------------
+
+void LED_ResetSequence(void)
+{
+  for(uint8_t i = 0; i < 5; i++)
+  {    
+    LED_Stop();
+    nrf_delay_ms(SPLASH_PAUSE_MS);
+    LED_SetAll();
+    nrf_delay_ms(SPLASH_TIME_MS);
+  }
+  LED_Stop();
+}
+
+//----------------------------------------------------------------------------
+
+void LED_Panic(uint8_t cycles)
+{
+  for(uint8_t i = 0; i < cycles; i++)
+  {
+    LED_SetAll();
+    nrf_delay_ms(200);
+    LED_Stop();
+    nrf_delay_ms(400);
+  }  
+}
+
+//----------------------------------------------------------------------------
+// Private functions
+//----------------------------------------------------------------------------
+
+static void pwm_breathe_handler(nrfx_pwm_evt_type_t event_type)
+{
+  static uint16_t cnt = 0;
+  uint16_t br;
+
+  if(event_type == NRFX_PWM_EVT_FINISHED)
+  {
+    if(cnt & 0x8000)  //down breath
     {
-      if (p_led_arr->led_mask == 0)
-      {
-        charge_pump_start(p_led_arr);
-      }
-      nrf_gpio_pin_write(pin, p_led_arr->p_leds[i].active_high ? 1 : 0);
-      p_led_arr->led_mask |= (0x01 << i);
-      return NRF_SUCCESS;
+      cnt--;
+      if((cnt & 0x7FFF) == 0)
+        cnt = 0;
+    }
+    else
+    {
+      cnt++;
+      if(cnt >= PWM_STEPS)
+        cnt |= 0x8000;
+    }
+    br = (brightness[get_active_color()] * m_gamma[(cnt & 0x7FFF) / 4]) / 255;
+    light_value = (TOP_VALUE * br / 100) | 0x8000;
+  }
+  else if(event_type == NRFX_PWM_EVT_STOPPED)
+  {
+    cnt = 0;
+  }  
+}
+
+//----------------------------------------------------------------------------
+static void pwm_blink_handler(nrfx_pwm_evt_type_t event_type)
+{
+  static uint16_t cnt = 0;  
+
+  if (event_type == NRFX_PWM_EVT_FINISHED) 
+  {
+    if (cnt & 0x8000) // pause
+    {
+      light_value = TOP_VALUE;
+      cnt++;
+      if ((cnt & 0x7FFF) >= (SPLASH_PAUSE_MS * 1000) / TOP_VALUE) //1000 means 1MHz PWM clock
+        cnt = 0;
+    } 
+    else 
+    {
+      light_value = get_pwm_for_color( get_active_color() );
+      cnt++;
+      if (cnt >= (SPLASH_TIME_MS * 1000) / TOP_VALUE)  //1000 means 1MHz PWM clock
+        cnt = 0x8000;
     }
   }
-  return NRF_ERROR_NOT_FOUND;
+  else if(event_type == NRFX_PWM_EVT_STOPPED)
+  {
+    cnt = 0;
+  }  
+}
+
+//-----------------------------------------------------------------------------
+static void set_all_pins_low(void)
+{
+  for (uint8_t i = 0; i < 4; i++)
+  {
+    nrf_gpio_cfg_output(led_pin_arr[i]);
+    nrf_gpio_pin_clear(led_pin_arr[i]);
+  }
 }
 
 //----------------------------------------------------------------------------
-ret_code_t led_off(led_t *p_led_arr, uint32_t pin)
+static void enable_charge_pump(void)
 {
-  if (pin >= P0_PIN_NUM)
+  nrfx_pwm_config_t pump_config =
   {
-    return NRF_ERROR_NOT_FOUND;
-  }
+    .output_pins = {CHARGE_PUMP_PIN, NRFX_PWM_PIN_NOT_USED, NRFX_PWM_PIN_NOT_USED, NRFX_PWM_PIN_NOT_USED},
+    .irq_priority = APP_IRQ_PRIORITY_LOWEST,
+    .base_clock = NRF_PWM_CLK_250kHz,
+    .count_mode = NRF_PWM_MODE_UP,
+    .top_value = 31,  //250/(31) = 8,06kHz
+    .load_mode = NRF_PWM_LOAD_COMMON,
+    .step_mode = NRF_PWM_STEP_AUTO
+  };
 
-  for (uint8_t i=0; i<p_led_arr->amount; i++)
-  {
-    if (pin == p_led_arr->p_leds[i].pin)
-    {
-      nrf_gpio_pin_write(pin, p_led_arr->p_leds[i].active_high ? 0 : 1);
-      p_led_arr->led_mask &= ~(0x01 << i);
-      if (p_led_arr->led_mask == 0)
-      {
-        charge_pump_stop(p_led_arr);
-      }
-      return NRF_SUCCESS;
-    }
-  }
-  return NRF_ERROR_NOT_FOUND;
+  ret_code_t errcode = nrfx_pwm_init(&pump_pwm, &pump_config, NULL);
+  CHK_ASSERT(errcode == NRFX_SUCCESS);
+
+  nrf_gpio_cfg(
+        CHARGE_PUMP_PIN,
+        NRF_GPIO_PIN_DIR_OUTPUT,
+        NRF_GPIO_PIN_INPUT_DISCONNECT,
+        NRF_GPIO_PIN_NOPULL,
+        NRF_GPIO_PIN_H0H1,
+        NRF_GPIO_PIN_NOSENSE);
+  
+  pump_values = pump_config.top_value / 2;
+  (void)nrfx_pwm_simple_playback(&pump_pwm, &pump_sequence, 1, NRFX_PWM_FLAG_LOOP);
 }
 
 //----------------------------------------------------------------------------
-void led_off_all(led_t *p_led_arr)
+static void disable_charge_pump(void)
 {
-  for (uint8_t i=0; i<p_led_arr->amount; i++)
-  {
-    nrf_gpio_pin_write(p_led_arr->p_leds[i].pin,
-                       p_led_arr->p_leds[i].active_high ? 0 : 1);
-  }
+  bool succeed = nrfx_pwm_stop(&pump_pwm, true);
+  CHK_ASSERT(succeed);
+  
+  nrfx_pwm_uninit(&pump_pwm);
+  nrf_gpio_pin_clear(CHARGE_PUMP_PIN);
 }
 
+//----------------------------------------------------------------------------
+
+static uint16_t get_pwm_for_color(led_color_t color)
+{
+  CHK_ASSERT(color < LED_MAX);
+  return (TOP_VALUE * (100 - brightness[color])) / 100;
+}
+
+//----------------------------------------------------------------------------
+
+static led_color_t get_active_color(void)
+{
+  uint8_t color;
+  uint8_t led = led_ctx.active_led;
+
+  for (color = 0; color < LED_MAX; color++) 
+  {
+    if (led & 0x01)
+      break;
+    led = led >> 1;
+  }
+
+  return color;
+}

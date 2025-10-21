@@ -74,19 +74,6 @@ static const sound_note_t disconnect_sound[] =
 /*! ---------------------------------------------------------------------------
           PRIVATE FUNCTIONS
   --------------------------------------------------------------------------- */
-/*! \brief Handle events from led timer.
- *
- * \param[in]   p_context   function to excute in event handler.
- */
-static void led_timer_handler(void * p_context)
-{
-  typedef void (*handler_t)(void);
-  handler_t handler = (handler_t)p_context;
-  handler();
-}
-
-
-//------------------------------------------------------------------------------
 static void ClkEventHandler(nrfx_clock_evt_type_t event)
 {
   NRF_LOG_INFO("%s event %d", __func__, event);
@@ -109,17 +96,6 @@ static void timers_init(void)
   // Initialize timer module, making it use the scheduler
   err_code = app_timer_init();
   APP_ERROR_CHECK(err_code);
-
-  err_code = app_timer_create(&led_timer,
-                              APP_TIMER_MODE_SINGLE_SHOT,
-                              led_timer_handler);
-  APP_ERROR_CHECK(err_code);
-}
-
-
-static void findme_led_off()
-{
-  //led_off(&ob_leds, BLUE_LED);
 }
 
 

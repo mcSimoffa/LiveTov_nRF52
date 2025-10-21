@@ -9,7 +9,7 @@
 
 
 #define NRF_LOG_MODULE_NAME     ADC
-#define NRF_LOG_LEVEL           3
+#define NRF_LOG_LEVEL           4
 
 #include "nrf_log.h"
 NRF_LOG_MODULE_REGISTER(); 
@@ -115,10 +115,13 @@ static void sampling_stop(void)
 static void stop(void)
 {
   sampling_stop();
-  nrfx_saadc_uninit();
+  //nrfx_saadc_uninit();
   nrf_saadc_channel_input_set(0, SAADC_CH_PSELP_PSELP_NC, SAADC_CH_PSELP_PSELP_NC);
-  nrf_saadc_int_disable(SAADC_INTENCLR_END_Clear << SAADC_INTENCLR_END_Pos);
-  NVIC_ClearPendingIRQ(SAADC_IRQn);
+  //nrf_saadc_int_disable(SAADC_INTENCLR_END_Clear << SAADC_INTENCLR_END_Pos);
+  //nrf_saadc_event_clear(NRF_SAADC_EVENT_DONE);
+  //nrf_saadc_event_clear(NRF_SAADC_EVENT_RESULTDONE);
+  // nrf_saadc_event_clear(NRF_SAADC_EVENT_STOPPED);
+  //NVIC_ClearPendingIRQ(SAADC_IRQn);
 }
 
 //------------------------------------------------------------------------------
@@ -210,9 +213,6 @@ static void start(void)
     .start_on_end = true,
   };
 
-  err_code = nrfx_saadc_init(NRFX_SAADC_CONFIG_IRQ_PRIORITY);
-  APP_ERROR_CHECK(err_code);
-
   err_code = nrfx_saadc_offset_calibrate(NULL);
   APP_ERROR_CHECK(err_code);
 
@@ -220,7 +220,7 @@ static void start(void)
 
   // Apply default config to each channel
   nrfx_saadc_channel_t config = NRFX_SAADC_DEFAULT_CHANNEL_SE(adc_task_config[task].pin, 0);
-  config.channel_config.reference = adc_task_config[task].reference;          
+  config.channel_config.reference = adc_task_config[task].reference;
   config.channel_config.gain = adc_task_config[task].gain;
   config.channel_config.acq_time = adc_task_config[task].acq_time;
   config.channel_config.burst = adc_task_config[task].oversample != NRF_SAADC_OVERSAMPLE_DISABLED;
@@ -283,6 +283,9 @@ void ADC_Startup(void)
   err_code = nrfx_ppi_channel_assign(ppi_channel,
                                     nrfx_timer_event_address_get(&hw_timer, NRF_TIMER_EVENT_COMPARE0),
                                     nrf_saadc_task_address_get(NRF_SAADC_TASK_SAMPLE));
+  APP_ERROR_CHECK(err_code);
+
+  err_code = nrfx_saadc_init(NRFX_SAADC_CONFIG_IRQ_PRIORITY);
   APP_ERROR_CHECK(err_code);
 }
 

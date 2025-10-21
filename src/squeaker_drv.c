@@ -112,7 +112,7 @@ static void frequency_set(uint16_t freq)
 }
 
 // ----------------------------------------------------------------------------
-static void note_play_start(uint16_t freq, uint32_t duration)
+static void note_play_start(uint16_t freq, uint16_t duration)
 {
   if (freq > 0)
   {
